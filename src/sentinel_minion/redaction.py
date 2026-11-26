@@ -17,6 +17,25 @@ _BEARER_TOKEN_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{10,}")
 _GENERIC_CREDENTIAL_RE = re.compile(
     r'(?i)(["\']?)\b(api[_-]?key|token|secret|password)\b\1\s*[:=]\s*(["\']?)([^\s,;"\'}]+)\3'
 )
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_PROMPT_DELIM_RE = re.compile(r"<\|([^|>]{1,40})\|>")
+
+
+def sanitize_untrusted_text(text: str) -> tuple[str, int]:
+    """Strip ANSI/control characters and neutralize prompt-injection delimiter tokens."""
+    value = text or ""
+    if not value:
+        return value, 0
+
+    changes = 0
+    value, count = _ANSI_ESCAPE_RE.subn("", value)
+    changes += count
+    value, count = _CONTROL_CHAR_RE.subn("", value)
+    changes += count
+    value, count = _PROMPT_DELIM_RE.subn(r"[|\1|]", value)
+    changes += count
+    return value, changes
 
 
 def redact_sensitive_text(text: str) -> tuple[str, int]:

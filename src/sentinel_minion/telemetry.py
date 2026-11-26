@@ -37,13 +37,29 @@ def evaluate_sla(responses: list[NodeInference], policy: SLAPolicy) -> SLAReport
             violations=("no_node_responses",),
         )
 
-    latencies = sorted(max(0.0, float(r.latency_ms)) for r in responses)
-    idx = min(len(latencies) - 1, max(0, math.ceil(0.95 * len(latencies)) - 1))
-    p95 = latencies[idx]
-    total_cost = sum(max(0.0, float(r.cost_usd)) for r in responses)
+    violations: list[str] = []
+    valid_latencies: list[float] = []
+    valid_costs: list[float] = []
+
+    for r in responses:
+        lat = float(r.latency_ms)
+        cost = float(r.cost_usd)
+        if not math.isfinite(lat) or lat < 0.0 or not math.isfinite(cost) or cost < 0.0:
+            violations.append(f"invalid_telemetry:{r.node_id}")
+        else:
+            valid_latencies.append(lat)
+            valid_costs.append(cost)
+
+    if valid_latencies:
+        latencies = sorted(valid_latencies)
+        idx = min(len(latencies) - 1, max(0, math.ceil(0.95 * len(latencies)) - 1))
+        p95 = latencies[idx]
+    else:
+        p95 = 0.0
+
+    total_cost = sum(valid_costs)
     success_ratio = sum(1 for r in responses if r.success) / len(responses)
 
-    violations: list[str] = []
     if p95 > policy.max_p95_latency_ms:
         violations.append(f"p95_latency_exceeded:{p95:.2f}>{policy.max_p95_latency_ms:.2f}")
     if total_cost > policy.max_total_cost_usd:

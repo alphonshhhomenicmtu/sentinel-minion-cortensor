@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import json
+import math
 import time
+import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
 
-from .poi import NodeInference, PoIConsensusResult, verify_poi_consensus
-from .redaction import redact_mapping, redact_sensitive_text
+from .poi import NodeInference, PoIConsensusResult, verify_poi_consensus, verify_poi_receipt
+from .redaction import redact_mapping, redact_sensitive_text, sanitize_untrusted_text
 from .telemetry import SLAPolicy, SLAReport, evaluate_sla
+
+_TRANSIENT_HTTP_CODES = frozenset({429, 502, 503, 504})
 
 
 class NodeClient(Protocol):
@@ -26,10 +31,57 @@ class NodeClient(Protocol):
 class HttpCortensorClient:
     """Zero-dependency HTTP client for Cortensor OpenAI-compatible router/miner endpoints."""
 
-    def __init__(self, node_id: str, endpoint_url: str, *, timeout_s: float = 15.0) -> None:
+    def __init__(
+        self,
+        node_id: str,
+        endpoint_url: str,
+        *,
+        timeout_s: float = 15.0,
+        max_retries: int = 0,
+        base_backoff_s: float = 0.05,
+        max_backoff_s: float = 0.5,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> None:
+        if timeout_s <= 0.0:
+            raise ValueError("timeout_s must be > 0")
+        if max_retries < 0:
+            raise ValueError("max_retries must be >= 0")
+        if base_backoff_s < 0.0 or max_backoff_s < base_backoff_s:
+            raise ValueError("invalid backoff bounds")
         self.node_id = node_id
         self.endpoint_url = endpoint_url.rstrip("/")
         self.timeout_s = timeout_s
+        self.max_retries = max_retries
+        self.base_backoff_s = base_backoff_s
+        self.max_backoff_s = max_backoff_s
+        self._sleep = sleep_fn
+
+    def _parse_response(self, raw_bytes: bytes, latency_ms: float) -> NodeInference:
+        raw = json.loads(raw_bytes.decode("utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("malformed JSON response: expected object")
+        choices = raw.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ValueError("malformed JSON response: missing choices[0]")
+        message = choices[0].get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+            raise ValueError("malformed JSON response: missing message.content string")
+        usage = raw.get("usage")
+        if usage is None:
+            cost = 0.0
+        elif isinstance(usage, dict):
+            cost = float(usage.get("cost_usd", 0.0))
+        else:
+            raise ValueError("malformed JSON response: usage must be object")
+        if not math.isfinite(cost) or cost < 0.0:
+            raise ValueError("malformed JSON response: non-finite or negative cost_usd")
+        return NodeInference(
+            node_id=self.node_id,
+            output=message["content"],
+            latency_ms=latency_ms,
+            cost_usd=cost,
+            success=True,
+        )
 
     def infer(self, prompt: str, *, model: str, metadata: dict[str, Any]) -> NodeInference:
         body = json.dumps(
@@ -39,36 +91,129 @@ class HttpCortensorClient:
                 "metadata": metadata,
             }
         ).encode("utf-8")
-        req = urllib.request.Request(
-            f"{self.endpoint_url}/v1/chat/completions",
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+
         t0 = time.monotonic()
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-            latency_ms = (time.monotonic() - t0) * 1000.0
-            content = raw["choices"][0]["message"]["content"]
-            cost = float(raw.get("usage", {}).get("cost_usd", 0.0))
-            return NodeInference(
-                node_id=self.node_id,
-                output=str(content),
-                latency_ms=latency_ms,
-                cost_usd=cost,
-                success=True,
+        last_error = "unknown_error"
+        for attempt in range(self.max_retries + 1):
+            req = urllib.request.Request(
+                f"{self.endpoint_url}/v1/chat/completions",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
             )
-        except Exception as exc:  # noqa: BLE001
-            latency_ms = (time.monotonic() - t0) * 1000.0
-            return NodeInference(
-                node_id=self.node_id,
-                output="",
-                latency_ms=latency_ms,
-                cost_usd=0.0,
-                success=False,
-                error=str(exc),
-            )
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                    raw_bytes = resp.read()
+                latency_ms = (time.monotonic() - t0) * 1000.0
+                return self._parse_response(raw_bytes, latency_ms)
+            except urllib.error.HTTPError as exc:
+                last_error = f"http_{exc.code}"
+                if exc.code in _TRANSIENT_HTTP_CODES and attempt < self.max_retries:
+                    delay = min(self.max_backoff_s, self.base_backoff_s * (2**attempt))
+                    self._sleep(delay)
+                    continue
+                break
+            except (urllib.error.URLError, TimeoutError) as exc:
+                last_error = str(exc)
+                if attempt < self.max_retries:
+                    delay = min(self.max_backoff_s, self.base_backoff_s * (2**attempt))
+                    self._sleep(delay)
+                    continue
+                break
+            except Exception as exc:  # noqa: BLE001
+                last_error = str(exc)
+                break
+
+        latency_ms = (time.monotonic() - t0) * 1000.0
+        return NodeInference(
+            node_id=self.node_id,
+            output="",
+            latency_ms=latency_ms,
+            cost_usd=0.0,
+            success=False,
+            error=last_error,
+        )
+
+
+class RouterFailoverClient:
+    """Circuit-breaker failover wrapper across an ordered list of Cortensor router nodes."""
+
+    def __init__(
+        self,
+        node_id: str,
+        routers: list[NodeClient],
+        *,
+        failure_threshold: int = 2,
+        cooldown_s: float = 30.0,
+        clock_fn: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if not routers:
+            raise ValueError("at least one router client is required")
+        if failure_threshold < 1:
+            raise ValueError("failure_threshold must be >= 1")
+        if cooldown_s <= 0.0:
+            raise ValueError("cooldown_s must be > 0")
+        self.node_id = node_id
+        self.routers = list(routers)
+        self.failure_threshold = failure_threshold
+        self.cooldown_s = cooldown_s
+        self._clock = clock_fn
+        self._failures: dict[int, int] = {i: 0 for i in range(len(self.routers))}
+        self._open_until: dict[int, float] = {i: 0.0 for i in range(len(self.routers))}
+
+    def is_circuit_open(self, router_index: int) -> bool:
+        """Return True if the router at router_index is currently tripped open."""
+        return self._clock() < self._open_until[router_index]
+
+    def infer(self, prompt: str, *, model: str, metadata: dict[str, Any]) -> NodeInference:
+        t0 = time.monotonic()
+        errors: list[str] = []
+        attempted = 0
+
+        for idx, router in enumerate(self.routers):
+            if self.is_circuit_open(idx):
+                errors.append(f"{router.node_id}:circuit_open")
+                continue
+            attempted += 1
+            try:
+                resp = router.infer(prompt, model=model, metadata=metadata)
+            except Exception as exc:  # noqa: BLE001
+                resp = NodeInference(
+                    node_id=router.node_id,
+                    output="",
+                    latency_ms=0.0,
+                    cost_usd=0.0,
+                    success=False,
+                    error=str(exc),
+                )
+
+            if resp.success:
+                self._failures[idx] = 0
+                self._open_until[idx] = 0.0
+                return NodeInference(
+                    node_id=self.node_id,
+                    output=resp.output,
+                    latency_ms=resp.latency_ms,
+                    cost_usd=resp.cost_usd,
+                    success=True,
+                    error=None,
+                )
+
+            self._failures[idx] += 1
+            if self._failures[idx] >= self.failure_threshold:
+                self._open_until[idx] = self._clock() + self.cooldown_s
+            errors.append(f"{router.node_id}:{resp.error or 'failed'}")
+
+        latency_ms = (time.monotonic() - t0) * 1000.0
+        prefix = "all_circuits_open" if attempted == 0 else "all_routers_failed"
+        return NodeInference(
+            node_id=self.node_id,
+            output="",
+            latency_ms=latency_ms,
+            cost_usd=0.0,
+            success=False,
+            error=f"{prefix}:{'|'.join(errors)}",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +230,10 @@ class SessionAuditRecord:
     poi: PoIConsensusResult
     sla: SLAReport
     sanitized_metadata: dict[str, Any]
+
+    def verify_receipt(self) -> bool:
+        """Verify that the embedded PoI evidence receipt has not been tampered with."""
+        return verify_poi_receipt(self.poi)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)
@@ -104,6 +253,9 @@ class SentinelMinion:
     ) -> None:
         if not nodes:
             raise ValueError("at least one node client is required")
+        node_ids = [n.node_id for n in nodes]
+        if len(set(node_ids)) != len(node_ids):
+            raise ValueError("duplicate node_id in node clients")
         self.nodes = list(nodes)
         self.model = model
         self.min_quorum_ratio = min_quorum_ratio
@@ -119,7 +271,8 @@ class SentinelMinion:
         session_id: str | None = None,
     ) -> SessionAuditRecord:
         """Redact prompt/metadata, fan out to Cortensor nodes, verify PoI, and record SLA."""
-        safe_prompt, prompt_redactions = redact_sensitive_text(prompt)
+        clean_prompt, _ = sanitize_untrusted_text(prompt)
+        safe_prompt, prompt_redactions = redact_sensitive_text(clean_prompt)
         safe_meta, meta_redactions = redact_mapping(metadata or {})
 
         raw_responses = [
@@ -129,8 +282,13 @@ class SentinelMinion:
         output_redactions = 0
         scrubbed_responses: list[NodeInference] = []
         for resp in raw_responses:
-            safe_out, out_count = redact_sensitive_text(resp.output)
-            safe_err = redact_sensitive_text(resp.error)[0] if resp.error else None
+            clean_out, _ = sanitize_untrusted_text(resp.output)
+            safe_out, out_count = redact_sensitive_text(clean_out)
+            safe_err = (
+                redact_sensitive_text(sanitize_untrusted_text(resp.error)[0])[0]
+                if resp.error
+                else None
+            )
             output_redactions += out_count
             scrubbed_responses.append(
                 NodeInference(

@@ -15,17 +15,19 @@ A lean, zero-dependency Python autonomous agent built on **OpenMinion 0.1** patt
    - Hardened against JSON-quoted credentials (`{"api_key": "..."}`), GitHub/HuggingFace/Slack token prefixes (`ghp_`, `github_pat_`, `hf_`, `xox*-`), OpenAI-style `sk-` keys, and base64/OAuth2 `Bearer` tokens (`+/=`).
    - Applied both pre-flight (before prompts leave the host to Cortensor miners) and post-flight (before writing audit dossiers).
 2. **Multi-Node Proof-of-Inference (PoI) Consensus (`src/sentinel_minion/poi.py`)**:
-   - Queries `N` Cortensor inference nodes, normalizes responses, computes quorum agreement, flags divergent/Byzantine miners, and produces a deterministic SHA-256 `poi_digest`.
-3. **Latency & Cost SLA Telemetry (`src/sentinel_minion/telemetry.py`)**:
-   - Evaluates per-node and session-level latency (`p95_latency_ms <= max_latency_ms`), total cost (`total_cost_usd <= max_cost_usd`), and quorum availability.
-4. **JSONL Audit Dossier Export (`src/sentinel_minion/minion.py`)**:
-   - Emits tamper-evident, secret-scrubbed JSONL audit records for downstream compliance, replay, or OpenMinion handoff.
-5. **Zero-Dependency Static Web Inspector (`web/index.html`)**:
+   - Queries `N` Cortensor inference nodes, normalizes responses, rejects Sybil duplicate `node_id`s, empty/whitespace outputs, and ambiguous consensus ties, flags divergent/Byzantine miners, and produces a tamper-evident SHA-256 `poi_digest` verifiable via `verify_poi_receipt()`.
+3. **Router Failover, Circuit Breaker & Backoff (`src/sentinel_minion/minion.py`)**:
+   - `RouterFailoverClient` wraps ordered Cortensor router endpoints with per-router circuit breakers (`failure_threshold`, `cooldown_s`), while `HttpCortensorClient` enforces strict JSON schema validation, finite cost checks, and bounded exponential backoff on transient `429`/`502`/`503`/`504` responses.
+4. **Latency & Cost SLA Telemetry (`src/sentinel_minion/telemetry.py`)**:
+   - Enforces `p95_latency_ms <= max_latency_ms`, `total_cost_usd <= max_cost_usd`, quorum availability, and rejects `NaN`/`Inf`/negative telemetry.
+5. **JSONL Audit Dossier Export (`src/sentinel_minion/minion.py`)**:
+   - Emits tamper-evident, secret-scrubbed, control-character/prompt-delimiter-sanitized JSONL audit records for downstream compliance, replay, or OpenMinion handoff.
+6. **Zero-Dependency Static Web Inspector (`web/index.html`)**:
    - Browser-native secret redaction tester, multi-node PoI consensus quorum simulator, SLA telemetry viewer, and 3 upstream bugfix patch cards.
 
 ## Quickstart & Tests
 
 ```bash
 uv run --with pytest pytest -v
-# 16 passed in 0.02s
+# 38 passed in 0.22s
 ```

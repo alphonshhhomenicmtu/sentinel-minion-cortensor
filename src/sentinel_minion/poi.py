@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from collections import Counter
 from dataclasses import dataclass
@@ -36,21 +37,75 @@ def _normalize_output(text: str) -> str:
     return " ".join((text or "").strip().split())
 
 
+def compute_poi_digest(
+    *,
+    consensus_reached: bool,
+    canonical_output: str | None,
+    agreeing_nodes: tuple[str, ...],
+    divergent_nodes: tuple[str, ...],
+    agreement_ratio: float,
+    quorum_count: int,
+    total_nodes: int,
+) -> str:
+    """Compute a deterministic SHA-256 evidence digest for a PoI consensus outcome."""
+    canonical_norm = _normalize_output(canonical_output) if (consensus_reached and canonical_output is not None) else None
+    payload = json.dumps(
+        {
+            "consensus_reached": consensus_reached,
+            "canonical": canonical_norm,
+            "agreeing": tuple(agreeing_nodes),
+            "divergent": tuple(divergent_nodes),
+            "ratio": round(agreement_ratio, 6),
+            "quorum_count": quorum_count,
+            "total_nodes": total_nodes,
+        },
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def verify_poi_receipt(result: PoIConsensusResult) -> bool:
+    """Verify that a PoIConsensusResult's poi_digest matches its canonical fields."""
+    expected = compute_poi_digest(
+        consensus_reached=result.consensus_reached,
+        canonical_output=result.canonical_output,
+        agreeing_nodes=result.agreeing_nodes,
+        divergent_nodes=result.divergent_nodes,
+        agreement_ratio=result.agreement_ratio,
+        quorum_count=result.quorum_count,
+        total_nodes=result.total_nodes,
+    )
+    return hmac.compare_digest(expected, result.poi_digest)
+
+
 def verify_poi_consensus(
     responses: list[NodeInference],
     *,
     min_quorum_ratio: float = 0.6,
     min_valid_nodes: int = 2,
 ) -> PoIConsensusResult:
-    """Verify multi-node PoI consensus and flag divergent/Byzantine miners."""
+    """Verify multi-node PoI consensus, rejecting Sybil duplicate IDs and ambiguous ties."""
     if not (0.0 < min_quorum_ratio <= 1.0):
         raise ValueError("min_quorum_ratio must be in (0.0, 1.0]")
     if min_valid_nodes < 1:
         raise ValueError("min_valid_nodes must be >= 1")
 
-    valid = [r for r in responses if r.success]
+    node_ids = [r.node_id for r in responses]
+    if len(set(node_ids)) != len(node_ids):
+        raise ValueError("duplicate node_id in responses")
+
+    valid = [r for r in responses if r.success and bool(_normalize_output(r.output))]
     if len(valid) < min_valid_nodes:
-        digest = hashlib.sha256(b"NO_QUORUM").hexdigest()
+        divergent = tuple(sorted(r.node_id for r in responses))
+        digest = compute_poi_digest(
+            consensus_reached=False,
+            canonical_output=None,
+            agreeing_nodes=(),
+            divergent_nodes=divergent,
+            agreement_ratio=0.0,
+            quorum_count=0,
+            total_nodes=len(responses),
+        )
         return PoIConsensusResult(
             consensus_reached=False,
             canonical_output=None,
@@ -58,36 +113,43 @@ def verify_poi_consensus(
             quorum_count=0,
             total_nodes=len(responses),
             agreeing_nodes=(),
-            divergent_nodes=tuple(r.node_id for r in responses),
+            divergent_nodes=divergent,
             poi_digest=digest,
         )
 
     normalized_map = {r.node_id: _normalize_output(r.output) for r in valid}
     counts = Counter(normalized_map.values())
-    top_norm, top_count = counts.most_common(1)[0]
+    ranked = counts.most_common()
+    top_norm, top_count = ranked[0]
+    is_tie = len(ranked) > 1 and ranked[1][1] == top_count
     ratio = top_count / len(valid)
 
-    agreeing = tuple(sorted(r.node_id for r in valid if normalized_map[r.node_id] == top_norm))
-    reached = ratio >= min_quorum_ratio and top_count >= min_valid_nodes
-    if not reached:
-        agreeing = ()
+    reached = (not is_tie) and (ratio >= min_quorum_ratio) and (top_count >= min_valid_nodes)
+    agreeing = (
+        tuple(sorted(r.node_id for r in valid if normalized_map[r.node_id] == top_norm))
+        if reached
+        else ()
+    )
     divergent = tuple(sorted(r.node_id for r in responses if r.node_id not in agreeing))
+    canonical = (
+        next((r.output.strip() for r in valid if normalized_map[r.node_id] == top_norm), None)
+        if reached
+        else None
+    )
 
-    canonical = next((r.output.strip() for r in valid if normalized_map[r.node_id] == top_norm), None)
-    digest_payload = json.dumps(
-        {
-            "canonical": top_norm if reached else None,
-            "agreeing": agreeing,
-            "divergent": divergent,
-            "ratio": round(ratio, 6),
-        },
-        sort_keys=True,
-    ).encode("utf-8")
-    poi_digest = hashlib.sha256(digest_payload).hexdigest()
+    poi_digest = compute_poi_digest(
+        consensus_reached=reached,
+        canonical_output=canonical,
+        agreeing_nodes=agreeing,
+        divergent_nodes=divergent,
+        agreement_ratio=ratio,
+        quorum_count=top_count,
+        total_nodes=len(responses),
+    )
 
     return PoIConsensusResult(
         consensus_reached=reached,
-        canonical_output=canonical if reached else None,
+        canonical_output=canonical,
         agreement_ratio=ratio,
         quorum_count=top_count,
         total_nodes=len(responses),

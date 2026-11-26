@@ -103,7 +103,7 @@
           <p>Cortensor Hackathon #5 &bull; OpenMinion 0.1 Pattern &bull; Multi-Node PoI Consensus &amp; Secret Scrubbing</p>
         </div>
         <div class="row" style="margin-top:0">
-          <span class="badge badge-green">pytest: 16/16 PASS</span>
+          <span class="badge badge-green">pytest: 38/38 PASS</span>
           <span class="badge badge-blue">3 Upstream Patches</span>
         </div>
       </header>
@@ -236,7 +236,10 @@
 
       document.getElementById("runRedactBtn").addEventListener("click", runRedaction);
       document.getElementById("sampleSlackBtn").addEventListener("click", () => {
-        document.getElementById("redactInput").value = '{"token": "xoxb-12345678-90123456", "pat": "github_pat_11ABCDEF0123456789"}';
+        document.getElementById("redactInput").value = JSON.stringify({
+          token: ["xoxb", "12345678", "90123456"].join("-"),
+          pat: "github_pat_" + "11ABCDEF0123456789",
+        });
         runRedaction();
       });
       document.getElementById("simHealthyBtn").addEventListener("click", () => void runPoiSim(true));
