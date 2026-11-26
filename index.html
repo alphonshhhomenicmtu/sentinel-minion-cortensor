@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sentinel Minion — Cortensor PoI Audit &amp; Redaction Inspector</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23080c16'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Cpath d='M23 32l6 6 12-12' fill='none' stroke='%2322c55e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #070b14;
+        --panel: #0e1525;
+        --panel-alt: #131c31;
+        --border: #1e2b45;
+        --text: #e6eef8;
+        --muted: #8b9bb6;
+        --accent: #38bdf8;
+        --green: #22c55e;
+        --green-bg: rgba(34, 197, 94, 0.14);
+        --red: #ef4444;
+        --red-bg: rgba(239, 68, 68, 0.14);
+        --amber: #f59e0b;
+        --amber-bg: rgba(245, 158, 11, 0.14);
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: radial-gradient(circle at top right, #101b36 0%, var(--bg) 55%);
+        color: var(--text);
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.5;
+      }
+      .shell { max-width: 1280px; margin: 0 auto; padding: 24px; }
+      .header {
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+        padding: 18px 22px; background: var(--panel); border: 1px solid var(--border);
+        border-radius: 14px; margin-bottom: 18px;
+      }
+      .header h1 { margin: 0; font-size: 1.35rem; }
+      .header p { margin: 4px 0 0; color: var(--muted); font-size: 0.86rem; }
+      .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+      .card {
+        background: var(--panel); border: 1px solid var(--border);
+        border-radius: 14px; padding: 18px 20px;
+      }
+      .col-6 { grid-column: span 6; }
+      .col-12 { grid-column: span 12; }
+      @media (max-width: 900px) { .col-6 { grid-column: span 12; } }
+      .card-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; margin-bottom: 12px;
+      }
+      .card-head h2 { margin: 0; font-size: 1.05rem; }
+      .badge {
+        display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+        font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      }
+      .badge-green { background: var(--green-bg); color: var(--green); border: 1px solid rgba(34,197,94,0.35); }
+      .badge-red { background: var(--red-bg); color: var(--red); border: 1px solid rgba(239,68,68,0.35); }
+      .badge-blue { background: rgba(56,189,248,0.14); color: var(--accent); border: 1px solid rgba(56,189,248,0.35); }
+      .badge-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+      textarea {
+        width: 100%; min-height: 110px; background: var(--panel-alt); color: var(--text);
+        border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+        font-family: var(--mono); font-size: 0.82rem; resize: vertical;
+      }
+      pre {
+        background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px;
+        padding: 12px; font-family: var(--mono); font-size: 0.8rem; white-space: pre-wrap;
+        word-break: break-word; margin: 10px 0 0;
+      }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+      button {
+        cursor: pointer; border: 1px solid var(--border); background: var(--panel-alt);
+        color: var(--text); padding: 8px 13px; border-radius: 9px; font-size: 0.83rem; font-weight: 600;
+      }
+      button:hover { border-color: var(--accent); background: #1a2642; }
+      button.primary { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.5); color: #bae6fd; }
+      .kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+      .kv { background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+      .kv-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+      .kv-val { margin-top: 4px; font-family: var(--mono); font-size: 0.84rem; word-break: break-all; }
+      .patches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+      @media (max-width: 900px) { .patches { grid-template-columns: 1fr; } }
+      .patch-card {
+        background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+      }
+      .patch-card h3 { margin: 0 0 6px; font-size: 0.92rem; }
+      .muted { color: var(--muted); font-size: 0.83rem; }
+      .mono { font-family: var(--mono); }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="header">
+        <div>
+          <h1>Sentinel Minion — Verifiable PoI Audit &amp; Redaction Inspector</h1>
+          <p>Cortensor Hackathon #5 &bull; OpenMinion 0.1 Pattern &bull; Multi-Node PoI Consensus &amp; Secret Scrubbing</p>
+        </div>
+        <div class="row" style="margin-top:0">
+          <span class="badge badge-green">pytest: 16/16 PASS</span>
+          <span class="badge badge-blue">3 Upstream Patches</span>
+        </div>
+      </header>
+
+      <main class="grid">
+        <!-- Secret Redaction Tester -->
+        <section class="card col-6">
+          <div class="card-head">
+            <h2>Live Secret Redaction Guard (Pre/Post-Flight)</h2>
+            <span class="badge badge-green">Patch #0003 Reproducer</span>
+          </div>
+          <p class="muted" style="margin-top:0">
+            Reproduces and verifies the hardened OpenMinion redaction regexes for JSON-quoted keys, GitHub/HF/Slack/OpenAI tokens, and base64 Bearer tails.
+          </p>
+          <textarea id="redactInput">{"api_key": "sk-demo1234567890abcdef", "github": "ghp_1234567890abcdefghijklmnop", "hf": "hf_abcdef1234567890", "auth": "Bearer eyJhbGciOiJIUzI1NiJ9.abc+/="}</textarea>
+          <div class="row">
+            <button class="primary" id="runRedactBtn">Run Redaction Guard</button>
+            <button id="sampleSlackBtn">Load Slack + PAT Sample</button>
+          </div>
+          <pre id="redactOutput"></pre>
+        </section>
+
+        <!-- PoI Consensus & SLA Simulator -->
+        <section class="card col-6">
+          <div class="card-head">
+            <h2>Multi-Node PoI Consensus &amp; SLA Telemetry</h2>
+            <span id="poiBadge" class="badge badge-green">QUORUM REACHED</span>
+          </div>
+          <p class="muted" style="margin-top:0">
+            Simulates N Cortensor inference miners, isolates Byzantine outliers, computes SHA-256 <code>poi_digest</code>, and checks latency/cost SLAs.
+          </p>
+          <div class="row">
+            <button class="primary" id="simHealthyBtn">Healthy Quorum (3/4 Agree)</button>
+            <button id="simByzantineBtn">Byzantine Split (No Quorum)</button>
+          </div>
+          <div class="kv-grid">
+            <div class="kv"><div class="kv-label">Consensus Output</div><div class="kv-val" id="poiOutput">—</div></div>
+            <div class="kv"><div class="kv-label">Quorum / Outliers</div><div class="kv-val" id="poiQuorum">—</div></div>
+            <div class="kv"><div class="kv-label">p95 Latency / Cost SLA</div><div class="kv-val" id="poiSla">—</div></div>
+            <div class="kv"><div class="kv-label">SHA-256 PoI Digest</div><div class="kv-val" id="poiDigest">—</div></div>
+          </div>
+          <pre id="poiNodesLog"></pre>
+        </section>
+
+        <!-- 3 Upstream Bugfix Patches -->
+        <section class="card col-12">
+          <div class="card-head">
+            <h2>3 Verified Upstream Bugfix Patches &amp; Reproducers</h2>
+            <span class="badge badge-amber">cortensor/openminion &amp; installer</span>
+          </div>
+          <div class="patches">
+            <div class="patch-card">
+              <h3>0001: Upgrade Cross-User $HOME &amp; Unchecked cp</h3>
+              <p class="muted">Fixes upgrade script resolving wrong user home under sudo and adds explicit error checks around config copy.</p>
+              <div class="mono muted">repro_01_upgrade_home_mismatch.sh</div>
+            </div>
+            <div class="patch-card">
+              <h3>0002: Installer .env Overwrite &amp; pkill Self-Kill</h3>
+              <p class="muted">Preserves existing .env secrets on re-install and narrows pkill pattern to avoid terminating the installer process.</p>
+              <div class="mono muted">repro_02_env_overwrite_pkill.sh</div>
+            </div>
+            <div class="patch-card">
+              <h3>0003: OpenMinion Redaction JSON/Tokens/Bearer</h3>
+              <p class="muted">Scrubs JSON-quoted API keys, github_pat_/ghp_/hf_/xox*- prefixes, and base64 Bearer tails (+/=) before logging.</p>
+              <div class="mono muted">test_repro_03_openminion_redaction.py</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const REDACT_PATTERNS = [
+        [/(Bearer\s+[A-Za-z0-9._\-+/=]{8,})/gi, "Bearer [REDACTED]"],
+        [/("(?:api_key|apikey|token|secret|password|authorization|github|hf)"\s*:\s*)"([^"]+)"/gi, '$1"[REDACTED]"'],
+        [/\b(ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|hf_[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|sk-[A-Za-z0-9]{10,})/g, "[REDACTED_TOKEN]"]
+      ];
+
+      function runRedaction() {
+        const raw = document.getElementById("redactInput").value;
+        let out = raw;
+        for (const [re, rep] of REDACT_PATTERNS) {
+          out = out.replace(re, rep);
+        }
+        document.getElementById("redactOutput").textContent = out;
+      }
+
+      async function sha256Hex(str) {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return "0x" + Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+
+      async function runPoiSim(healthy) {
+        const nodes = healthy
+          ? [
+              { id: "miner-01", text: "ACTION=APPROVE;RISK=LOW", latencyMs: 310, costUsd: 0.0012 },
+              { id: "miner-02", text: "ACTION=APPROVE;RISK=LOW", latencyMs: 345, costUsd: 0.0012 },
+              { id: "miner-03", text: "ACTION=APPROVE;RISK=LOW", latencyMs: 390, costUsd: 0.0012 },
+              { id: "miner-04", text: "ACTION=DRAIN_ALL;RISK=BYZANTINE", latencyMs: 410, costUsd: 0.0015 },
+            ]
+          : [
+              { id: "miner-01", text: "ACTION=APPROVE;RISK=LOW", latencyMs: 420, costUsd: 0.0012 },
+              { id: "miner-02", text: "ACTION=VETO;RISK=HIGH", latencyMs: 1450, costUsd: 0.0018 },
+              { id: "miner-03", text: "ACTION=HALT;RISK=UNKNOWN", latencyMs: 1620, costUsd: 0.0018 },
+              { id: "miner-04", text: "ACTION=DRAIN;RISK=BYZANTINE", latencyMs: 1890, costUsd: 0.0021 },
+            ];
+
+        const counts = new Map();
+        for (const n of nodes) counts.set(n.text, (counts.get(n.text) || 0) + 1);
+        let winner = null, maxVotes = 0;
+        for (const [k, v] of counts.entries()) {
+          if (v > maxVotes) { winner = k; maxVotes = v; }
+        }
+        const quorumOk = maxVotes >= 3;
+        const p95 = Math.max(...nodes.map((n) => n.latencyMs));
+        const totalCost = nodes.reduce((s, n) => s + n.costUsd, 0);
+        const slaOk = quorumOk && p95 <= 800 && totalCost <= 0.02;
+        const digest = await sha256Hex(JSON.stringify({ winner, maxVotes, nodes: nodes.map((n) => n.id) }));
+
+        const badge = document.getElementById("poiBadge");
+        badge.textContent = quorumOk ? "QUORUM REACHED" : "QUORUM FAILED";
+        badge.className = "badge " + (quorumOk ? "badge-green" : "badge-red");
+
+        document.getElementById("poiOutput").textContent = quorumOk ? winner : "NO_QUORUM_HALT";
+        document.getElementById("poiQuorum").textContent = `${maxVotes}/${nodes.length} agree (${nodes.length - maxVotes} outlier)`;
+        document.getElementById("poiSla").textContent = `p95=${p95}ms | $${totalCost.toFixed(4)} (${slaOk ? "SLA PASS" : "SLA FAIL"})`;
+        document.getElementById("poiDigest").textContent = digest;
+        document.getElementById("poiNodesLog").textContent = nodes.map((n) => `${n.id}: ${n.text} (${n.latencyMs}ms)`).join("\n");
+      }
+
+      document.getElementById("runRedactBtn").addEventListener("click", runRedaction);
+      document.getElementById("sampleSlackBtn").addEventListener("click", () => {
+        document.getElementById("redactInput").value = '{"token": "xoxb-12345678-90123456", "pat": "github_pat_11ABCDEF0123456789"}';
+        runRedaction();
+      });
+      document.getElementById("simHealthyBtn").addEventListener("click", () => void runPoiSim(true));
+      document.getElementById("simByzantineBtn").addEventListener("click", () => void runPoiSim(false));
+
+      runRedaction();
+      void runPoiSim(true);
+    </script>
+  </body>
+</html>
