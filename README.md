@@ -4,6 +4,7 @@ A lean, zero-dependency Python autonomous agent built on **OpenMinion 0.1** patt
 
 ## Live Links
 - **Live Interactive Web Inspector**: https://alphonshhhomenicmtu.github.io/sentinel-minion-cortensor/
+- **Architecture Deck (PDF)**: https://alphonshhhomenicmtu.github.io/sentinel-minion-cortensor/sentinel-minion-deck.pdf ([`docs/sentinel-minion-deck.pdf`](docs/sentinel-minion-deck.pdf))
 - **GitHub Repository**: https://github.com/alphonshhhomenicmtu/sentinel-minion-cortensor
 - **Demo Video (YouTube, 1080p)**: https://www.youtube.com/watch?v=uKIHzoATPuA
 - **Demo Video (Google Drive Mirror)**: https://drive.google.com/file/d/1g80vj1v6TWWjy1Xu75PaicCfiE176CKZ/view?usp=sharing
