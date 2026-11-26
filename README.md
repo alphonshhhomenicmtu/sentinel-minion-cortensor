@@ -1,21 +1,30 @@
 # Sentinel Minion — Verifiable PoI Audit & Redaction Guard
 
-A lean, zero-dependency Python autonomous agent built on **OpenMinion 0.1** patterns for the **Cortensor** decentralized inference network (Cortensor Hackathon #5).
+A lean, zero-dependency Python autonomous agent built on **OpenMinion 0.1** patterns for the **Cortensor** decentralized inference network (DoraHacks Cortensor Hackathon #5).
+
+## Live Links
+- **Live Interactive Web Inspector**: https://alphonshhhomenicmtu.github.io/sentinel-minion-cortensor/
+- **GitHub Repository**: https://github.com/alphonshhhomenicmtu/sentinel-minion-cortensor
+- **Demo Video (YouTube, 1080p)**: https://www.youtube.com/watch?v=uKIHzoATPuA
+- **Demo Video (Google Drive Mirror)**: https://drive.google.com/file/d/1g80vj1v6TWWjy1Xu75PaicCfiE176CKZ/view?usp=sharing
 
 ## Core Capabilities
 
-1. **Deterministic Secret Redaction Guard (`redaction.py`)**:
+1. **Deterministic Secret Redaction Guard (`src/sentinel_minion/redaction.py`)**:
    - Hardened against JSON-quoted credentials (`{"api_key": "..."}`), GitHub/HuggingFace/Slack token prefixes (`ghp_`, `github_pat_`, `hf_`, `xox*-`), OpenAI-style `sk-` keys, and base64/OAuth2 `Bearer` tokens (`+/=`).
    - Applied both pre-flight (before prompts leave the host to Cortensor miners) and post-flight (before writing audit dossiers).
-2. **Multi-Node Proof-of-Inference (PoI) Consensus (`poi.py`)**:
+2. **Multi-Node Proof-of-Inference (PoI) Consensus (`src/sentinel_minion/poi.py`)**:
    - Queries `N` Cortensor inference nodes, normalizes responses, computes quorum agreement, flags divergent/Byzantine miners, and produces a deterministic SHA-256 `poi_digest`.
-3. **Latency & Cost SLA Telemetry (`telemetry.py`)**:
+3. **Latency & Cost SLA Telemetry (`src/sentinel_minion/telemetry.py`)**:
    - Evaluates per-node and session-level latency (`p95_latency_ms <= max_latency_ms`), total cost (`total_cost_usd <= max_cost_usd`), and quorum availability.
-4. **JSONL Audit Dossier Export (`minion.py`)**:
+4. **JSONL Audit Dossier Export (`src/sentinel_minion/minion.py`)**:
    - Emits tamper-evident, secret-scrubbed JSONL audit records for downstream compliance, replay, or OpenMinion handoff.
+5. **Zero-Dependency Static Web Inspector (`web/index.html`)**:
+   - Browser-native secret redaction tester, multi-node PoI consensus quorum simulator, SLA telemetry viewer, and 3 upstream bugfix patch cards.
 
-## Quickstart
+## Quickstart & Tests
 
 ```bash
-pytest -v
+uv run --with pytest pytest -v
+# 16 passed in 0.02s
 ```
