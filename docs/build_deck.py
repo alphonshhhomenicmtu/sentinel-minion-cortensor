@@ -121,8 +121,8 @@ def build_html() -> str:
     </p>
     <div class="grid-4">
       <div class="card card-emerald">
-        <div class="kpi-val emerald">16 / 16</div>
-        <div class="kpi-label"><code>pytest -v</code> passing in 0.02s (<code>tests/test_sentinel_minion.py</code>)</div>
+        <div class="kpi-val emerald">38 / 38</div>
+        <div class="kpi-label"><code>pytest -v</code> passing (<code>tests/test_sentinel_minion.py</code>)</div>
       </div>
       <div class="card card-cyan">
         <div class="kpi-val">3 Patches</div>
@@ -302,14 +302,14 @@ def build_html() -> str:
   </div>
 </section>
 
-<!-- SLIDE 5: 16/16 PYTEST & LIVE WEB INSPECTOR -->
+<!-- SLIDE 5: 38/38 PYTEST & LOCAL WEB SIMULATOR -->
 <section class="slide">
   <div class="topbar">
     <span class="tag tag-emerald">05 · Verification &amp; Live Web Inspector</span>
     <span class="slide-num">05 / 06</span>
   </div>
   <div>
-    <h2>16/16 Pytest Pass &amp; Zero-Dependency Browser Inspector</h2>
+    <h2>38/38 Pytest Pass &amp; Deterministic PoI Simulator</h2>
     <p class="subtitle">Full local unit test coverage paired with an interactive GitHub Pages inspector for judges.</p>
   </div>
   <div class="grid-2" style="margin-top:14px;">
@@ -334,7 +334,7 @@ def build_html() -> str:
   </div>
   <div class="footer">
     <span>Live Inspector: https://alphonshhhomenicmtu.github.io/sentinel-minion-cortensor/</span>
-    <span>16/16 Pytest Verified</span>
+    <span>38/38 Pytest Verified</span>
   </div>
 </section>
 
@@ -389,7 +389,7 @@ def build_html() -> str:
   </div>
   <div class="footer">
     <span>DoraHacks Cortensor Hackathon #5 · Sentinel Minion</span>
-    <span>100% Open-Source · 16/16 Tests Passing</span>
+    <span>100% Open-Source · 38/38 Tests Passing</span>
   </div>
 </section>
 

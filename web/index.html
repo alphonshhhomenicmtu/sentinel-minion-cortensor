@@ -129,11 +129,11 @@
         <!-- PoI Consensus & SLA Simulator -->
         <section class="card col-6">
           <div class="card-head">
-            <h2>Multi-Node PoI Consensus &amp; SLA Telemetry</h2>
-            <span id="poiBadge" class="badge badge-green">QUORUM REACHED</span>
+            <h2>Deterministic PoI Simulator</h2>
+            <span id="poiBadge" class="badge badge-green">LOCAL FIXTURE</span>
           </div>
           <p class="muted" style="margin-top:0">
-            Simulates N Cortensor inference miners, isolates Byzantine outliers, computes SHA-256 <code>poi_digest</code>, and checks latency/cost SLAs.
+            Deterministic simulator only. The four miners below are hardcoded local fixtures, not a live Cortensor router call and not a miner receipt. The card isolates Byzantine outliers, computes SHA-256 <code>poi_digest</code>, and checks latency/cost SLAs in the browser.
           </p>
           <div class="row">
             <button class="primary" id="simHealthyBtn">Healthy Quorum (3/4 Agree)</button>
@@ -224,7 +224,7 @@
         const digest = await sha256Hex(JSON.stringify({ winner, maxVotes, nodes: nodes.map((n) => n.id) }));
 
         const badge = document.getElementById("poiBadge");
-        badge.textContent = quorumOk ? "QUORUM REACHED" : "QUORUM FAILED";
+        badge.textContent = quorumOk ? "SIMULATED QUORUM" : "SIMULATED NO QUORUM";
         badge.className = "badge " + (quorumOk ? "badge-green" : "badge-red");
 
         document.getElementById("poiOutput").textContent = quorumOk ? winner : "NO_QUORUM_HALT";

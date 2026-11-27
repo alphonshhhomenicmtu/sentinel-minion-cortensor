@@ -23,7 +23,7 @@ A lean, zero-dependency Python autonomous agent built on **OpenMinion 0.1** patt
 5. **JSONL Audit Dossier Export (`src/sentinel_minion/minion.py`)**:
    - Emits tamper-evident, secret-scrubbed, control-character/prompt-delimiter-sanitized JSONL audit records for downstream compliance, replay, or OpenMinion handoff.
 6. **Zero-Dependency Static Web Inspector (`web/index.html`)**:
-   - Browser-native secret redaction tester, multi-node PoI consensus quorum simulator, SLA telemetry viewer, and 3 upstream bugfix patch cards.
+   - Browser-native secret redaction tester, deterministic PoI consensus simulator (hardcoded local miner fixtures, not a live router receipt), SLA telemetry viewer, and 3 upstream bugfix patch cards.
 
 ## Quickstart & Tests
 
