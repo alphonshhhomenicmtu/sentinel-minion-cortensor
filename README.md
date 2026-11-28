@@ -12,7 +12,7 @@ A lean, zero-dependency Python autonomous agent built on **OpenMinion 0.1** patt
 ## Core Capabilities
 
 1. **Deterministic Secret Redaction Guard (`src/sentinel_minion/redaction.py`)**:
-   - Hardened against JSON-quoted credentials (`{"api_key": "..."}`), GitHub/HuggingFace/Slack token prefixes (`ghp_`, `github_pat_`, `hf_`, `xox*-`), OpenAI-style `sk-` keys, and base64/OAuth2 `Bearer` tokens (`+/=`).
+   - Hardened against JSON-quoted credentials, including multi-word secrets (`{"api_key": "correct horse battery"}`), numeric sensitive fields (`api_key: 12345`), GitHub/HuggingFace/Slack token prefixes (`ghp_`, `github_pat_`, `hf_`, `xoxc-` / `xox*-`), OpenAI-style `sk-` keys, and base64/OAuth2 `Bearer` tokens (`+/=`).
    - Applied both pre-flight (before prompts leave the host to Cortensor miners) and post-flight (before writing audit dossiers).
 2. **Multi-Node Proof-of-Inference (PoI) Consensus (`src/sentinel_minion/poi.py`)**:
    - Queries `N` Cortensor inference nodes, normalizes responses, rejects Sybil duplicate `node_id`s, empty/whitespace outputs, and ambiguous consensus ties, flags divergent/Byzantine miners, and produces a tamper-evident SHA-256 `poi_digest` verifiable via `verify_poi_receipt()`.
@@ -29,5 +29,5 @@ A lean, zero-dependency Python autonomous agent built on **OpenMinion 0.1** patt
 
 ```bash
 uv run --with pytest pytest -v
-# 38 passed in 0.22s
+# 41 passed in 0.08s
 ```

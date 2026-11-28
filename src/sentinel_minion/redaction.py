@@ -11,11 +11,13 @@ _SENSITIVE_KEY_RE = re.compile(
 )
 _OPENAI_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9][A-Za-z0-9_-]{16,}\b")
 _TOKEN_PREFIX_RE = re.compile(
-    r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat|hf)_[A-Za-z0-9_]{10,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b"
+    r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat|hf)_[A-Za-z0-9_]{10,}\b|\bxox[a-z]-[A-Za-z0-9-]{10,}\b",
+    flags=re.IGNORECASE,
 )
 _BEARER_TOKEN_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{10,}")
-_GENERIC_CREDENTIAL_RE = re.compile(
-    r'(?i)(["\']?)\b(api[_-]?key|token|secret|password)\b\1\s*[:=]\s*(["\']?)([^\s,;"\'}]+)\3'
+# Quoted values may contain spaces, so a single no-whitespace regex cannot close the quote.
+_CREDENTIAL_ASSIGN_RE = re.compile(
+    r"(?i)(?P<kq>[\"']?)(?P<key>\b(?:api[_-]?key|token|secret|password)\b)(?P=kq)\s*[:=]\s*"
 )
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -51,18 +53,51 @@ def redact_sensitive_text(text: str) -> tuple[str, int]:
     redacted_total += count
     value, count = _BEARER_TOKEN_RE.subn("Bearer " + _REDACTED, value)
     redacted_total += count
-
-    def _replace_credential(match: re.Match[str]) -> str:
-        nonlocal redacted_total
-        redacted_total += 1
-        key_quote = match.group(1)
-        key_name = match.group(2)
-        val_quote = match.group(3)
-        sep = ": " if key_quote or val_quote else "="
-        return f"{key_quote}{key_name}{key_quote}{sep}{val_quote}{_REDACTED}{val_quote}"
-
-    value = _GENERIC_CREDENTIAL_RE.sub(_replace_credential, value)
+    value, count = _redact_credential_assignments(value)
+    redacted_total += count
     return value, redacted_total
+
+
+def _redact_credential_assignments(value: str) -> tuple[str, int]:
+    pieces: list[str] = []
+    count = 0
+    pos = 0
+    for match in _CREDENTIAL_ASSIGN_RE.finditer(value):
+        if match.start() < pos:
+            continue
+        start = match.end()
+        if start > len(value):
+            break
+        if start == len(value):
+            continue
+        quote = value[start]
+        if quote in "\"'":
+            end = start + 1
+            while end < len(value):
+                if value[end] == "\\":
+                    end += 2
+                    continue
+                if value[end] == quote:
+                    break
+                end += 1
+            if end >= len(value) or value[end] != quote or end == start + 1:
+                continue
+            pieces.append(value[pos : start + 1])
+            pieces.append(_REDACTED)
+            pos = end
+            count += 1
+            continue
+        end = start
+        while end < len(value) and value[end] not in " \t\r\n,;}]":
+            end += 1
+        if end == start:
+            continue
+        pieces.append(value[pos:start])
+        pieces.append(_REDACTED)
+        pos = end
+        count += 1
+    pieces.append(value[pos:])
+    return "".join(pieces), count
 
 
 def redact_mapping(payload: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
@@ -93,5 +128,8 @@ def _redact_value(value: Any, *, key_hint: str) -> tuple[Any, int]:
             redacted_total += count
             redacted_items.append(safe_item)
         return redacted_items, redacted_total
+
+    if (value is None or isinstance(value, (int, float))) and _SENSITIVE_KEY_RE.search(key_hint):
+        return _REDACTED, 1
 
     return value, 0

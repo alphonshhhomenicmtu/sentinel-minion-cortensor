@@ -89,6 +89,43 @@ def test_redact_mapping_nested_sequences():
     assert count == 2
 
 
+def test_redact_quoted_multiword_secrets():
+    json_blob = '{"api_key": "correct horse battery", "note": "keep"}'
+    out, count = redact_sensitive_text(json_blob)
+    assert "correct horse battery" not in out
+    assert "keep" in out
+    assert count == 1
+
+    quoted, qcount = redact_sensitive_text('password = "correct horse"')
+    assert "correct horse" not in quoted
+    assert qcount == 1
+
+
+def test_redact_xoxc_and_xox_star_tokens():
+    cookie = "xoxc-" + "A" * 16
+    session = "xoxs-" + "b" * 12
+    out, count = redact_sensitive_text(f"slack {cookie} {session}")
+    assert cookie not in out
+    assert session not in out
+    assert count == 2
+
+
+def test_redact_numeric_sensitive_fields():
+    redacted, count = redact_mapping(
+        {"api_key": 12345, "token": None, "password": True, "api_key_blank": "", "safe": 7}
+    )
+    assert redacted["api_key"] == "[REDACTED]"
+    assert redacted["token"] == "[REDACTED]"
+    assert redacted["password"] == "[REDACTED]"
+    assert redacted["api_key_blank"] == ""
+    assert redacted["safe"] == 7
+    assert count == 3
+
+    text, tcount = redact_sensitive_text("api_key: 12345")
+    assert "12345" not in text
+    assert tcount == 1
+
+
 def test_poi_consensus_reached_with_byzantine_outlier():
     responses = [
         NodeInference("node-a", "42 USDC", 100.0, 0.001),
