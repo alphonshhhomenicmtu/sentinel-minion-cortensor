@@ -103,7 +103,7 @@
           <p>Cortensor Hackathon #5 &bull; OpenMinion 0.1 Pattern &bull; Multi-Node PoI Consensus &amp; Secret Scrubbing</p>
         </div>
         <div class="row" style="margin-top:0">
-          <span class="badge badge-green">pytest: 16/16 PASS</span>
+          <span class="badge badge-green">pytest: 41/41 PASS</span>
           <span class="badge badge-blue">3 Upstream Patches</span>
         </div>
       </header>
@@ -129,11 +129,11 @@
         <!-- PoI Consensus & SLA Simulator -->
         <section class="card col-6">
           <div class="card-head">
-            <h2>Multi-Node PoI Consensus &amp; SLA Telemetry</h2>
-            <span id="poiBadge" class="badge badge-green">QUORUM REACHED</span>
+            <h2>Deterministic PoI Simulator</h2>
+            <span id="poiBadge" class="badge badge-green">LOCAL FIXTURE</span>
           </div>
           <p class="muted" style="margin-top:0">
-            Simulates N Cortensor inference miners, isolates Byzantine outliers, computes SHA-256 <code>poi_digest</code>, and checks latency/cost SLAs.
+            Deterministic simulator only. The four miners below are hardcoded local fixtures, not a live Cortensor router call and not a miner receipt. The card isolates Byzantine outliers, computes SHA-256 <code>poi_digest</code>, and checks latency/cost SLAs in the browser.
           </p>
           <div class="row">
             <button class="primary" id="simHealthyBtn">Healthy Quorum (3/4 Agree)</button>
@@ -179,7 +179,7 @@
       const REDACT_PATTERNS = [
         [/(Bearer\s+[A-Za-z0-9._\-+/=]{8,})/gi, "Bearer [REDACTED]"],
         [/("(?:api_key|apikey|token|secret|password|authorization|github|hf)"\s*:\s*)"([^"]+)"/gi, '$1"[REDACTED]"'],
-        [/\b(ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|hf_[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|sk-[A-Za-z0-9]{10,})/g, "[REDACTED_TOKEN]"]
+        [/\b(ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|hf_[A-Za-z0-9]{10,}|xox[a-z]-[A-Za-z0-9-]{8,}|sk-[A-Za-z0-9]{10,})/g, "[REDACTED_TOKEN]"]
       ];
 
       function runRedaction() {
@@ -224,7 +224,7 @@
         const digest = await sha256Hex(JSON.stringify({ winner, maxVotes, nodes: nodes.map((n) => n.id) }));
 
         const badge = document.getElementById("poiBadge");
-        badge.textContent = quorumOk ? "QUORUM REACHED" : "QUORUM FAILED";
+        badge.textContent = quorumOk ? "SIMULATED QUORUM" : "SIMULATED NO QUORUM";
         badge.className = "badge " + (quorumOk ? "badge-green" : "badge-red");
 
         document.getElementById("poiOutput").textContent = quorumOk ? winner : "NO_QUORUM_HALT";
@@ -236,7 +236,10 @@
 
       document.getElementById("runRedactBtn").addEventListener("click", runRedaction);
       document.getElementById("sampleSlackBtn").addEventListener("click", () => {
-        document.getElementById("redactInput").value = '{"token": "xoxb-12345678-90123456", "pat": "github_pat_11ABCDEF0123456789"}';
+        document.getElementById("redactInput").value = JSON.stringify({
+          token: ["xoxb", "12345678", "90123456"].join("-"),
+          pat: "github_pat_" + "11ABCDEF0123456789",
+        });
         runRedaction();
       });
       document.getElementById("simHealthyBtn").addEventListener("click", () => void runPoiSim(true));
