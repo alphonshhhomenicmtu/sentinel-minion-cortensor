@@ -121,7 +121,7 @@ def build_html() -> str:
     </p>
     <div class="grid-4">
       <div class="card card-emerald">
-        <div class="kpi-val emerald">41 / 41</div>
+        <div class="kpi-val emerald">47 / 47</div>
         <div class="kpi-label"><code>pytest -v</code> passing (<code>tests/test_sentinel_minion.py</code>)</div>
       </div>
       <div class="card card-cyan">
@@ -302,20 +302,20 @@ def build_html() -> str:
   </div>
 </section>
 
-<!-- SLIDE 5: 41/41 PYTEST & LOCAL WEB SIMULATOR -->
+<!-- SLIDE 5: 47/47 PYTEST & LOCAL WEB SIMULATOR -->
 <section class="slide">
   <div class="topbar">
     <span class="tag tag-emerald">05 · Verification &amp; Live Web Inspector</span>
     <span class="slide-num">05 / 06</span>
   </div>
   <div>
-    <h2>41/41 Pytest Pass &amp; Deterministic Local PoI Simulator</h2>
+    <h2>47/47 Pytest Pass &amp; Deterministic Local PoI Simulator</h2>
     <p class="subtitle">Full local adversarial test coverage paired with an interactive static GitHub Pages inspector for judges.</p>
   </div>
   <div class="grid-2" style="margin-top:14px;">
     <div class="card card-emerald">
       <div class="card-title" style="color:#6ee7b7;">Pytest Verification (<code>uv run --with pytest pytest -v</code>)</div>
-      <div class="kpi-val emerald" style="margin:6px 0 10px 0;">41 / 41 PASSED (0.04s)</div>
+      <div class="kpi-val emerald" style="margin:6px 0 10px 0;">47 / 47 PASSED</div>
       <ul class="clean emerald">
         <li>Validates pre/post-flight redaction across multi-word JSON keys, numeric secrets, GitHub/HF/<code>xox[a-z]-</code>/OpenAI tokens, and OAuth2 Bearer tails.</li>
         <li>Verifies Sybil duplicate-ID rejection, tie-split rejection, Byzantine outlier isolation, and tamper-evident SHA-256 <code>poi_digest</code> receipts.</li>
@@ -334,7 +334,7 @@ def build_html() -> str:
   </div>
   <div class="footer">
     <span>Live Inspector: https://alphonshhhomenicmtu.github.io/sentinel-minion-cortensor/</span>
-    <span>41/41 Pytest Verified</span>
+    <span>47/47 Pytest Verified</span>
   </div>
 </section>
 
@@ -389,7 +389,7 @@ def build_html() -> str:
   </div>
   <div class="footer">
     <span>DoraHacks Cortensor Hackathon #5 · Sentinel Minion</span>
-    <span>100% Open-Source · 41/41 Tests Passing</span>
+    <span>100% Open-Source · 47/47 Tests Passing</span>
   </div>
 </section>
 
