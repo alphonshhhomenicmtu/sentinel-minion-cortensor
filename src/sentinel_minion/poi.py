@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import json
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,19 +78,50 @@ def verify_poi_receipt(result: PoIConsensusResult) -> bool:
     return hmac.compare_digest(expected, result.poi_digest)
 
 
+def _canonical_node_id(node_id: str) -> str:
+    return (node_id or "").strip().casefold()
+
+
+def with_canonical_output(result: PoIConsensusResult, canonical_output: str | None) -> PoIConsensusResult:
+    """Swap in a display-safe canonical output (for example a redacted one) and re-seal the digest."""
+    if not result.consensus_reached:
+        canonical_output = None
+    updated = replace(result, canonical_output=canonical_output)
+    return replace(
+        updated,
+        poi_digest=compute_poi_digest(
+            consensus_reached=updated.consensus_reached,
+            canonical_output=updated.canonical_output,
+            agreeing_nodes=updated.agreeing_nodes,
+            divergent_nodes=updated.divergent_nodes,
+            agreement_ratio=updated.agreement_ratio,
+            quorum_count=updated.quorum_count,
+            total_nodes=updated.total_nodes,
+        ),
+    )
+
+
 def verify_poi_consensus(
     responses: list[NodeInference],
     *,
     min_quorum_ratio: float = 0.6,
     min_valid_nodes: int = 2,
 ) -> PoIConsensusResult:
-    """Verify multi-node PoI consensus, rejecting Sybil duplicate IDs and ambiguous ties."""
+    """Verify multi-node PoI consensus, rejecting Sybil duplicate IDs and ambiguous ties.
+
+    The quorum ratio is measured against every queried node, not only the ones that
+    answered. Otherwise failed or silent miners shrink the denominator and a
+    minority of the fleet (for example 2 of 5) can declare a canonical output.
+    """
     if not (0.0 < min_quorum_ratio <= 1.0):
         raise ValueError("min_quorum_ratio must be in (0.0, 1.0]")
     if min_valid_nodes < 1:
         raise ValueError("min_valid_nodes must be >= 1")
 
-    node_ids = [r.node_id for r in responses]
+    # "node-1" and " Node-1" are the same miner for Sybil purposes.
+    node_ids = [_canonical_node_id(r.node_id) for r in responses]
+    if any(not nid for nid in node_ids):
+        raise ValueError("empty node_id in responses")
     if len(set(node_ids)) != len(node_ids):
         raise ValueError("duplicate node_id in responses")
 
@@ -122,7 +153,7 @@ def verify_poi_consensus(
     ranked = counts.most_common()
     top_norm, top_count = ranked[0]
     is_tie = len(ranked) > 1 and ranked[1][1] == top_count
-    ratio = top_count / len(valid)
+    ratio = top_count / len(responses)
 
     reached = (not is_tie) and (ratio >= min_quorum_ratio) and (top_count >= min_valid_nodes)
     agreeing = (

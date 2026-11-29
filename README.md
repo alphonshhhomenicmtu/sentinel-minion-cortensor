@@ -18,6 +18,8 @@ A lean, zero-dependency Python autonomous guard built on **OpenMinion 0.1** patt
    - Applied both pre-flight (before prompts and metadata leave the host to Cortensor miners) and post-flight (before writing audit dossiers).
 2. **Multi-Node Proof-of-Inference (PoI) Consensus (`src/sentinel_minion/poi.py`)**:
    - Queries `N` Cortensor inference nodes, normalizes responses, rejects Sybil duplicate `node_id`s, empty/whitespace outputs, and ambiguous consensus ties, flags divergent/Byzantine miners, and produces a tamper-evident SHA-256 `poi_digest` verifiable via `verify_poi_receipt()`.
+   - Quorum is measured against every queried node (failed or silent miners count against it), Sybil checks are case/whitespace-insensitive, votes are cast on control-stripped but unredacted outputs so redaction cannot merge two different secrets into a false quorum, and each vote is attributed to the configured client rather than the `node_id` a miner reports.
+   - Every `SessionAuditRecord` carries a `record_digest` over the session, prompt, model, metadata, PoI, and SLA fields, so a valid PoI block cannot be replayed onto another session. Pass `receipt_key=` to `SentinelMinion` for an HMAC-SHA256 seal and check it with `record.verify_receipt(key)`.
 3. **Router Failover, Circuit Breaker & Backoff (`src/sentinel_minion/minion.py`)**:
    - `RouterFailoverClient` wraps ordered Cortensor router endpoints with per-router circuit breakers (`failure_threshold`, `cooldown_s`), while `HttpCortensorClient` enforces strict JSON schema validation, finite non-negative cost checks, and bounded exponential backoff on transient `429`/`502`/`503`/`504` responses.
 4. **Latency & Cost SLA Telemetry (`src/sentinel_minion/telemetry.py`)**:
@@ -114,7 +116,7 @@ The `upstream_patches/` directory contains **3 local verified patch diffs and st
 
 ```bash
 uv run --with pytest pytest -v
-# 41 passed in 0.04s
+# 47 passed in 0.07s
 ```
 
 ## License

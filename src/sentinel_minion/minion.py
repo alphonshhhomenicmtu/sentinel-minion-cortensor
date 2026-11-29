@@ -1,18 +1,26 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import math
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
 
-from .poi import NodeInference, PoIConsensusResult, verify_poi_consensus, verify_poi_receipt
+from .poi import (
+    NodeInference,
+    PoIConsensusResult,
+    verify_poi_consensus,
+    verify_poi_receipt,
+    with_canonical_output,
+)
 from .redaction import redact_mapping, redact_sensitive_text, sanitize_untrusted_text
 from .telemetry import SLAPolicy, SLAReport, evaluate_sla
 
@@ -230,13 +238,31 @@ class SessionAuditRecord:
     poi: PoIConsensusResult
     sla: SLAReport
     sanitized_metadata: dict[str, Any]
+    record_digest: str = ""
 
-    def verify_receipt(self) -> bool:
-        """Verify that the embedded PoI evidence receipt has not been tampered with."""
-        return verify_poi_receipt(self.poi)
+    def verify_receipt(self, key: bytes | None = None) -> bool:
+        """Verify the PoI receipt and that it is bound to this session's prompt, model, and metadata.
+
+        Without a key the digest is plain SHA-256: it catches edits and receipts swapped
+        between sessions, but anyone can recompute it. Pass the minion's receipt_key to
+        check an HMAC-SHA256 seal that only the key holder can produce.
+        """
+        if not verify_poi_receipt(self.poi):
+            return False
+        return hmac.compare_digest(compute_record_digest(self, key=key), self.record_digest)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)
+
+
+def compute_record_digest(record: SessionAuditRecord, *, key: bytes | None = None) -> str:
+    """Digest over every audit field, so a valid PoI receipt cannot be replayed onto another session."""
+    body = asdict(record)
+    body.pop("record_digest", None)
+    payload = json.dumps(body, sort_keys=True, default=str).encode("utf-8")
+    if key is not None:
+        return hmac.new(key, payload, hashlib.sha256).hexdigest()
+    return hashlib.sha256(payload).hexdigest()
 
 
 class SentinelMinion:
@@ -250,17 +276,19 @@ class SentinelMinion:
         min_quorum_ratio: float = 0.6,
         min_valid_nodes: int = 2,
         sla_policy: SLAPolicy | None = None,
+        receipt_key: bytes | None = None,
     ) -> None:
         if not nodes:
             raise ValueError("at least one node client is required")
-        node_ids = [n.node_id for n in nodes]
-        if len(set(node_ids)) != len(node_ids):
+        node_ids = [(n.node_id or "").strip().casefold() for n in nodes]
+        if any(not nid for nid in node_ids) or len(set(node_ids)) != len(node_ids):
             raise ValueError("duplicate node_id in node clients")
         self.nodes = list(nodes)
         self.model = model
         self.min_quorum_ratio = min_quorum_ratio
         self.min_valid_nodes = min_valid_nodes
         self.sla_policy = sla_policy or SLAPolicy()
+        self._receipt_key = receipt_key
         self.history: list[SessionAuditRecord] = []
 
     def run_verified_inference(
@@ -275,15 +303,18 @@ class SentinelMinion:
         safe_prompt, prompt_redactions = redact_sensitive_text(clean_prompt)
         safe_meta, meta_redactions = redact_mapping(metadata or {})
 
-        raw_responses = [
-            node.infer(safe_prompt, model=self.model, metadata=safe_meta) for node in self.nodes
-        ]
+        raw_responses = [self._query_node(node, safe_prompt, safe_meta) for node in self.nodes]
 
         output_redactions = 0
+        vote_responses: list[NodeInference] = []
         scrubbed_responses: list[NodeInference] = []
         for resp in raw_responses:
             clean_out, _ = sanitize_untrusted_text(resp.output)
             safe_out, out_count = redact_sensitive_text(clean_out)
+            # Votes use the control-stripped but unredacted text. Redaction maps distinct
+            # secrets, keys, or addresses to the same "[REDACTED]" token and would turn
+            # disagreeing miners into a false quorum.
+            vote_responses.append(replace(resp, output=clean_out))
             safe_err = (
                 redact_sensitive_text(sanitize_untrusted_text(resp.error)[0])[0]
                 if resp.error
@@ -301,11 +332,16 @@ class SentinelMinion:
                 )
             )
 
-        poi = verify_poi_consensus(
-            scrubbed_responses,
+        vote = verify_poi_consensus(
+            vote_responses,
             min_quorum_ratio=self.min_quorum_ratio,
             min_valid_nodes=self.min_valid_nodes,
         )
+        canonical = None
+        if vote.consensus_reached:
+            winner = vote.agreeing_nodes[0]
+            canonical = next(r.output.strip() for r in scrubbed_responses if r.node_id == winner)
+        poi = with_canonical_output(vote, canonical)
         sla = evaluate_sla(scrubbed_responses, self.sla_policy)
 
         record = SessionAuditRecord(
@@ -320,8 +356,27 @@ class SentinelMinion:
             sla=sla,
             sanitized_metadata=safe_meta,
         )
+        record = replace(record, record_digest=compute_record_digest(record, key=self._receipt_key))
         self.history.append(record)
         return record
+
+    def _query_node(self, node: NodeClient, prompt: str, metadata: dict[str, Any]) -> NodeInference:
+        """Query one node. The vote is attributed to the configured client, never to the id it reports."""
+        try:
+            resp = node.infer(prompt, model=self.model, metadata=metadata)
+        except Exception as exc:  # noqa: BLE001
+            # One faulty client must not abort the whole fan-out.
+            return NodeInference(
+                node_id=node.node_id,
+                output="",
+                latency_ms=0.0,
+                cost_usd=0.0,
+                success=False,
+                error=f"client_exception:{type(exc).__name__}:{exc}",
+            )
+        if resp.node_id != node.node_id:
+            resp = replace(resp, node_id=node.node_id)
+        return resp
 
     def export_dossier_jsonl(self, path: str | Path) -> Path:
         """Write all session audit records to a JSONL dossier file."""

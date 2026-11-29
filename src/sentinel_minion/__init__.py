@@ -11,6 +11,7 @@ from .poi import (
     compute_poi_digest,
     verify_poi_consensus,
     verify_poi_receipt,
+    with_canonical_output,
 )
 from .redaction import redact_mapping, redact_sensitive_text, sanitize_untrusted_text
 from .telemetry import SLAPolicy, SLAReport, evaluate_sla
@@ -32,4 +33,5 @@ __all__ = [
     "sanitize_untrusted_text",
     "verify_poi_consensus",
     "verify_poi_receipt",
+    "with_canonical_output",
 ]

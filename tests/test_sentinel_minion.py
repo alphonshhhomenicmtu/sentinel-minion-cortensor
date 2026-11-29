@@ -538,3 +538,98 @@ def test_minion_end_to_end_adversarial_pipeline_with_failover_sanitization_and_r
     assert dummy_ghp not in raw_text
     assert "<|system|>" not in raw_text
     assert "\x1b" not in raw_text
+
+
+def test_poi_quorum_counts_failed_nodes_in_denominator():
+    # 2 of 5 miners agree, 3 time out: 40% of the fleet must not establish a canonical output.
+    responses = [
+        NodeInference("n1", "PAY 0xATTACKER", 100.0, 0.001),
+        NodeInference("n2", "PAY 0xATTACKER", 100.0, 0.001),
+        NodeInference("n3", "", 100.0, 0.0, success=False, error="timeout"),
+        NodeInference("n4", "", 100.0, 0.0, success=False, error="timeout"),
+        NodeInference("n5", "", 100.0, 0.0, success=False, error="timeout"),
+    ]
+    res = verify_poi_consensus(responses, min_quorum_ratio=0.6, min_valid_nodes=2)
+    assert res.consensus_reached is False
+    assert res.canonical_output is None
+    assert res.agreement_ratio == pytest.approx(0.4)
+    assert verify_poi_receipt(res) is True
+
+
+def test_poi_rejects_case_and_whitespace_sybil_node_ids():
+    responses = [
+        NodeInference("node-1", "42", 100.0, 0.001),
+        NodeInference(" NODE-1", "42", 100.0, 0.001),
+    ]
+    with pytest.raises(ValueError, match="duplicate node_id"):
+        verify_poi_consensus(responses)
+    with pytest.raises(ValueError, match="duplicate node_id"):
+        SentinelMinion([_StubNode("node-1", "ok"), _StubNode("Node-1 ", "ok")])
+
+
+def test_minion_redaction_does_not_manufacture_consensus():
+    # Different secrets collapse to the same [REDACTED] token. The vote must see them as different.
+    key_a = "sk-" + "a" * 32
+    key_b = "sk-" + "b" * 32
+    minion = SentinelMinion(
+        [_StubNode("n1", f"use {key_a}"), _StubNode("n2", f"use {key_b}"), _StubNode("n3", "refuse")]
+    )
+    rec = minion.run_verified_inference("which key?")
+    assert rec.poi.consensus_reached is False
+    assert rec.poi.canonical_output is None
+    assert key_a not in rec.to_json() and key_b not in rec.to_json()
+
+
+def test_minion_canonical_output_stays_redacted_when_miners_agree():
+    key = "sk-" + "c" * 32
+    minion = SentinelMinion([_StubNode("n1", f"use {key}"), _StubNode("n2", f"use  {key}")])
+    rec = minion.run_verified_inference("which key?")
+    assert rec.poi.consensus_reached is True
+    assert key not in (rec.poi.canonical_output or "")
+    assert key not in rec.to_json()
+    assert rec.verify_receipt() is True
+
+
+class _SpoofingNode:
+    def __init__(self, node_id: str, claimed_id: str) -> None:
+        self.node_id = node_id
+        self.claimed_id = claimed_id
+
+    def infer(self, prompt: str, *, model: str, metadata: dict[str, Any]) -> NodeInference:
+        return NodeInference(self.claimed_id, "FORGED", 100.0, 0.001)
+
+
+class _CrashingNode:
+    node_id = "crash"
+
+    def infer(self, prompt: str, *, model: str, metadata: dict[str, Any]) -> NodeInference:
+        raise RuntimeError("socket exploded")
+
+
+def test_minion_attributes_votes_to_configured_client_and_survives_crashes():
+    honest_a = _StubNode("honest-a", "OK")
+    honest_b = _StubNode("honest-b", "OK")
+    # A spoofing client claims to be honest-a: that used to raise "duplicate node_id" and abort the run.
+    minion = SentinelMinion([honest_a, honest_b, _SpoofingNode("spoofer", "honest-a"), _CrashingNode()])
+    rec = minion.run_verified_inference("status?")
+    assert rec.poi.consensus_reached is False  # 2 of 4 < 0.6
+    assert set(rec.poi.divergent_nodes) == {"crash", "honest-a", "honest-b", "spoofer"}
+    assert rec.poi.total_nodes == 4
+    assert rec.sla.success_ratio == pytest.approx(0.75)
+
+
+def test_receipt_is_bound_to_session_and_supports_hmac_key():
+    key = b"test-only-receipt-key"
+    minion = SentinelMinion([_StubNode("n1", "YES"), _StubNode("n2", "YES")], receipt_key=key)
+    rec_a = minion.run_verified_inference("approve tx A", session_id="ses_a")
+    rec_b = minion.run_verified_inference("approve tx B", session_id="ses_b")
+    assert rec_a.verify_receipt(key) is True
+    assert rec_a.verify_receipt() is False  # keyed seal is not a plain SHA-256
+    assert rec_a.verify_receipt(b"wrong-key") is False
+    # Replaying a valid PoI block or editing the prompt breaks the record seal.
+    other = SentinelMinion([_StubNode("n1", "NO"), _StubNode("n2", "NO")], receipt_key=key)
+    foreign_poi = other.run_verified_inference("approve tx B", session_id="ses_b").poi
+    assert verify_poi_receipt(foreign_poi) is True  # the PoI block is internally valid...
+    assert replace(rec_b, poi=foreign_poi).verify_receipt(key) is False  # ...but not for this session
+    assert replace(rec_b, sanitized_prompt="approve tx C").verify_receipt(key) is False
+    assert replace(rec_b, session_id="ses_a").verify_receipt(key) is False
