@@ -1,0 +1,79 @@
+diff --git a/install-linux.sh b/install-linux.sh
+index 0d1f369..df56ab4 100755
+--- a/install-linux.sh
++++ b/install-linux.sh
+@@ -10,7 +10,7 @@
+ 
+ # Navigate to the directory where the script resides
+ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+-cd $DIR
++cd "$DIR"
+ 
+ # Define the user under which the Cortensor services will run
+ CORTENSOR_USER=deploy
+@@ -77,9 +77,13 @@ echo "   - Configuration directory ${CORTENSOR_HOME} created"
+ 
+ echo "8. Copying environment configuration file"
+ 
+-# Copy the example environment file to the configuration directory
+-sudo -u ${CORTENSOR_USER} cp dist/.env-example ${CORTENSOR_HOME}/.env
+-echo "   - Example environment file copied to ${CORTENSOR_HOME}/.env"
++# Copy the example environment file only if .env does not already exist
++if [ ! -f "${CORTENSOR_HOME}/.env" ]; then
++    sudo -u "${CORTENSOR_USER}" cp dist/.env-example "${CORTENSOR_HOME}/.env"
++    echo "   - Example environment file copied to ${CORTENSOR_HOME}/.env"
++else
++    echo "   - Existing ${CORTENSOR_HOME}/.env found; preserving user configuration"
++fi
+ 
+ echo "9. Setting up log files"
+ 
+diff --git a/install-osx-arm.sh b/install-osx-arm.sh
+index 521fc19..e6a53cb 100755
+--- a/install-osx-arm.sh
++++ b/install-osx-arm.sh
+@@ -38,8 +38,12 @@ echo "4. Setting up LLM integration"
+ echo "   - Directory ~/.cortensor/bin/llm-files created"
+ 
+ echo "5. Copying environment configuration file"
+-cp dist/.env-example ~/.cortensor/.env
+-echo "   - Example environment file copied to ~/.cortensor/.env"
++if [ ! -f ~/.cortensor/.env ]; then
++    cp dist/.env-example ~/.cortensor/.env
++    echo "   - Example environment file copied to ~/.cortensor/.env"
++else
++    echo "   - Existing ~/.cortensor/.env found; preserving user configuration"
++fi
+ 
+ echo "6. Creating log files"
+ touch ~/.cortensor/logs/cortensord.log
+diff --git a/upgrade-linux.sh b/upgrade-linux.sh
+index 7324629..aa1fd67 100755
+--- a/upgrade-linux.sh
++++ b/upgrade-linux.sh
+@@ -36,8 +36,8 @@ else
+ fi
+ 
+ echo "2. Killing any running cortensord and ipfs processes..."
+-pkill -f cortensord && echo "   - Killed cortensord processes." || echo "   - No cortensord processes running."
+-pkill -f ipfs && echo "   - Killed ipfs processes." || echo "   - No ipfs processes running."
++pkill -x cortensord && echo "   - Killed cortensord processes." || echo "   - No cortensord processes running."
++pkill -x ipfs && echo "   - Killed ipfs processes." || echo "   - No ipfs processes running."
+ 
+ # Back up the existing binary
+ if [ -f "$BINARY_PATH" ]; then
+diff --git a/upgrade-osx.sh b/upgrade-osx.sh
+index 7f6e701..067cc15 100755
+--- a/upgrade-osx.sh
++++ b/upgrade-osx.sh
+@@ -35,8 +35,8 @@ fi
+ 
+ # Kill any remaining cortensord and ipfs processes
+ echo "2. Killing any running cortensord and ipfs processes..."
+-pkill -f cortensord && echo "   - Killed cortensord processes." || echo "   - No cortensord processes running."
+-pkill -f ipfs && echo "   - Killed ipfs processes." || echo "   - No ipfs processes running."
++pkill -x cortensord && echo "   - Killed cortensord processes." || echo "   - No cortensord processes running."
++pkill -x ipfs && echo "   - Killed ipfs processes." || echo "   - No ipfs processes running."
+ 
+ # Back up the existing binary
+ if [ -f "$CORTENSOR_BIN" ]; then

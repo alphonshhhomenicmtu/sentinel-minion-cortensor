@@ -1,0 +1,40 @@
+diff --git a/src/openminion/base/redaction.py b/src/openminion/base/redaction.py
+index bff155a..b8b86b7 100644
+--- a/src/openminion/base/redaction.py
++++ b/src/openminion/base/redaction.py
+@@ -8,9 +8,12 @@ _SENSITIVE_KEY_RE = re.compile(
+     flags=re.IGNORECASE,
+ )
+ _OPENAI_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9][A-Za-z0-9_-]{16,}\b")
+-_BEARER_TOKEN_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._-]{10,}\b")
++_TOKEN_PREFIX_RE = re.compile(
++    r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat|hf)_[A-Za-z0-9_]{10,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b"
++)
++_BEARER_TOKEN_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{10,}")
+ _GENERIC_CREDENTIAL_RE = re.compile(
+-    r"(?i)\b(api[_-]?key|token|secret|password)\b\s*[:=]\s*([^\s,;]+)"
++    r'(?i)(["\x27]?)\b(api[_-]?key|token|secret|password)\b\1\s*[:=]\s*(["\x27]?)([^\s,;"\x27}]+)\3'
+ )
+ 
+ 
+@@ -22,13 +25,19 @@ def redact_sensitive_text(text: str) -> tuple[str, int]:
+     redacted_total = 0
+     value, count = _OPENAI_KEY_RE.subn(_REDACTED, value)
+     redacted_total += count
++    value, count = _TOKEN_PREFIX_RE.subn(_REDACTED, value)
++    redacted_total += count
+     value, count = _BEARER_TOKEN_RE.subn("Bearer " + _REDACTED, value)
+     redacted_total += count
+ 
+     def _replace_credential(match: re.Match[str]) -> str:
+         nonlocal redacted_total
+         redacted_total += 1
+-        return f"{match.group(1)}={_REDACTED}"
++        key_quote = match.group(1)
++        key_name = match.group(2)
++        val_quote = match.group(3)
++        sep = ": " if key_quote or val_quote else "="
++        return f"{key_quote}{key_name}{key_quote}{sep}{val_quote}{_REDACTED}{val_quote}"
+ 
+     value = _GENERIC_CREDENTIAL_RE.sub(_replace_credential, value)
+     return value, redacted_total

@@ -1,0 +1,111 @@
+diff --git a/upgrade-linux.sh b/upgrade-linux.sh
+index 7324629..0d23ff4 100755
+--- a/upgrade-linux.sh
++++ b/upgrade-linux.sh
+@@ -12,17 +12,20 @@
+ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ cd "$DIR"
+ 
+-# Define paths
++# Define paths (aligned with install-linux.sh service user)
++CORTENSOR_USER="${CORTENSOR_USER:-deploy}"
++CORTENSOR_HOME="/home/${CORTENSOR_USER}/.cortensor"
++CORTENSOR_BIN_DIR="${CORTENSOR_HOME}/bin"
++CORTENSOR_LOGS="${CORTENSOR_HOME}/logs"
+ BINARY_PATH="/usr/local/bin/cortensord"
+-START_SCRIPT_PATH="$HOME/.cortensor/bin/start-cortensor.sh"
+-STOP_SCRIPT_PATH="$HOME/.cortensor/bin/stop-cortensor.sh"
++START_SCRIPT_PATH="${CORTENSOR_BIN_DIR}/start-cortensor.sh"
++STOP_SCRIPT_PATH="${CORTENSOR_BIN_DIR}/stop-cortensor.sh"
+ 
+ DIST_BINARY="$DIR/dist/cortensord"
+-ENV_PATH="$HOME/.cortensor/.env"
++ENV_PATH="${CORTENSOR_HOME}/.env"
+ DIST_ENV="$DIR/dist/.env-example"
+ SYSTEMD_SERVICE_PATH="/etc/systemd/system/cortensor.service"
+ DIST_SYSTEMD_SERVICE="$DIR/dist/cortensor.service"
+-CORTENSOR_BIN_DIR="$HOME/.cortensor/bin"
+ 
+ echo "Starting Cortensor upgrade process..."
+ echo "========================================="
+@@ -56,25 +59,14 @@ fi
+ 
+ # Copy the new binary to the target location
+ echo "4. Upgrading Cortensor binary..."
+-sudo -u deploy mkdir -p ${CORTENSOR_BIN_DIR}
+-#sudo cp -f "$DIST_BINARY" "$BINARY_PATH"
+-#sudo chmod +x "$BINARY_PATH"
+-sudo cp -f "$DIST_BINARY" /usr/local/bin/cortensord
+-sudo chmod +x /usr/local/bin/cortensord
+-sudo ln -sfn /usr/local/bin/cortensord ${CORTENSOR_BIN_DIR}/cortensord
+-
+-cp -f "$DIR/utils/start-linux.sh" "$START_SCRIPT_PATH"
+-cp -f "$DIR/utils/stop-linux.sh" "$STOP_SCRIPT_PATH"
+-
+-if [ $? -eq 0 ]; then
+-    echo "   - Cortensor binary upgraded successfully."
+-    sudo chmod +x "$BINARY_PATH"
+-    sudo chmod +x "$START_SCRIPT_PATH"
+-    sudo chmod +x "$STOP_SCRIPT_PATH"
+-else
+-    echo "   - Failed to upgrade Cortensor binary. Upgrade aborted."
+-    exit 1
+-fi
++sudo -u "${CORTENSOR_USER}" mkdir -p "${CORTENSOR_BIN_DIR}" || { echo "   - Failed to create ${CORTENSOR_BIN_DIR}. Upgrade aborted."; exit 1; }
++sudo cp -f "$DIST_BINARY" "$BINARY_PATH" || { echo "   - Failed to copy cortensord binary. Upgrade aborted."; exit 1; }
++sudo chmod +x "$BINARY_PATH" || { echo "   - Failed to chmod $BINARY_PATH. Upgrade aborted."; exit 1; }
++sudo -u "${CORTENSOR_USER}" ln -sfn "$BINARY_PATH" "${CORTENSOR_BIN_DIR}/cortensord" || { echo "   - Failed to link cortensord. Upgrade aborted."; exit 1; }
++sudo -u "${CORTENSOR_USER}" cp -f "$DIR/utils/start-linux.sh" "$START_SCRIPT_PATH" || { echo "   - Failed to copy start script. Upgrade aborted."; exit 1; }
++sudo -u "${CORTENSOR_USER}" cp -f "$DIR/utils/stop-linux.sh" "$STOP_SCRIPT_PATH" || { echo "   - Failed to copy stop script. Upgrade aborted."; exit 1; }
++sudo -u "${CORTENSOR_USER}" chmod +x "$START_SCRIPT_PATH" "$STOP_SCRIPT_PATH" || { echo "   - Failed to chmod scripts. Upgrade aborted."; exit 1; }
++echo "   - Cortensor binary upgraded successfully."
+ 
+ # Handle the .env file
+ echo "5. Handling .env file upgrade..."
+diff --git a/upgrade-osx.sh b/upgrade-osx.sh
+index 7f6e701..aba71fb 100755
+--- a/upgrade-osx.sh
++++ b/upgrade-osx.sh
+@@ -26,8 +26,8 @@ echo "========================================="
+ 
+ # Stop the Cortensor daemon using the stop script
+ echo "1. Stopping Cortensor daemon..."
+-if [ -f "$HOME/bin/stop-cortensor.sh" ]; then
+-    "$HOME/bin/stop-cortensor.sh"
++if [ -f "$STOP_SCRIPT_PATH" ]; then
++    "$STOP_SCRIPT_PATH"
+     echo "   - Stop script executed."
+ else
+     echo "   - Stop script not found. Proceeding to kill processes directly."
+@@ -56,8 +56,8 @@ fi
+ # Copy the new binary to the bin directory
+ echo "4. Upgrading Cortensor binary..."
+ mkdir -p "$HOME/.cortensor/bin"
+-cp -f "$DIST_BINARY" "$CORTENSOR_BIN"
+-cp -f "$DIR/utils/start-osx.sh" "$START_SCRIPT_PATH"
++cp -f "$DIST_BINARY" "$CORTENSOR_BIN" &&
++cp -f "$DIR/utils/start-osx.sh" "$START_SCRIPT_PATH" &&
+ cp -f "$DIR/utils/stop-osx.sh" "$STOP_SCRIPT_PATH"
+ if [ $? -eq 0 ]; then
+     echo "   - Cortensor binary upgraded successfully."
+@@ -99,15 +99,12 @@ else
+     echo "   - New .env file copied to $ENV_PATH."
+ fi
+ 
+-echo "6. Upgrading start and stop scripts..."
+-if [ -f "$DIR/utils/start-osx.sh" ] && [ -f "$DIR/utils/stop-osx.sh" ]; then
+-    cp "$DIR/utils/start-osx.sh" "$HOME/bin/start-cortensor.sh"
+-    cp "$DIR/utils/stop-osx.sh" "$HOME/bin/stop-cortensor.sh"
+-    chmod +x "$HOME/bin/start-cortensor.sh"
+-    chmod +x "$HOME/bin/stop-cortensor.sh"
+-    echo "   - Start and stop scripts upgraded successfully."
++echo "6. Verifying start and stop scripts..."
++if [ -x "$START_SCRIPT_PATH" ] && [ -x "$STOP_SCRIPT_PATH" ]; then
++    echo "   - Start and stop scripts upgraded successfully at $HOME/.cortensor/bin."
+ else
+-    echo "   - Start and stop scripts not found in utils folder. Skipping this step."
++    echo "   - Start and stop scripts missing or not executable in $HOME/.cortensor/bin."
++    exit 1
+ fi
+ 
+ # Restart instructions

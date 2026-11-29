@@ -121,12 +121,12 @@ def build_html() -> str:
     </p>
     <div class="grid-4">
       <div class="card card-emerald">
-        <div class="kpi-val emerald">38 / 38</div>
+        <div class="kpi-val emerald">41 / 41</div>
         <div class="kpi-label"><code>pytest -v</code> passing (<code>tests/test_sentinel_minion.py</code>)</div>
       </div>
       <div class="card card-cyan">
         <div class="kpi-val">3 Patches</div>
-        <div class="kpi-label">Verified upstream OpenMinion &amp; installer bugfix patches + repros</div>
+        <div class="kpi-label">Local verified OpenMinion &amp; installer diffs + reproducers</div>
       </div>
       <div class="card">
         <div class="kpi-val emerald">Pre + Post</div>
@@ -261,8 +261,8 @@ def build_html() -> str:
     <span class="slide-num">04 / 06</span>
   </div>
   <div>
-    <h2>Three Verified Upstream Bugfix Patches (<code>upstream_patches/</code>)</h2>
-    <p class="subtitle">Each bug was isolated with a standalone reproduction script/test and fixed cleanly for OpenMinion 0.1.</p>
+    <h2>Three Local Upstream Bugfix Patches (<code>upstream_patches/</code>)</h2>
+    <p class="subtitle">Each bug was isolated locally with a standalone reproducer and patch diff ready for upstream PR submission (not yet merged upstream).</p>
   </div>
   <div class="card" style="padding:12px 16px; margin-top:12px; flex:1;">
     <table>
@@ -302,39 +302,39 @@ def build_html() -> str:
   </div>
 </section>
 
-<!-- SLIDE 5: 38/38 PYTEST & LOCAL WEB SIMULATOR -->
+<!-- SLIDE 5: 41/41 PYTEST & LOCAL WEB SIMULATOR -->
 <section class="slide">
   <div class="topbar">
     <span class="tag tag-emerald">05 · Verification &amp; Live Web Inspector</span>
     <span class="slide-num">05 / 06</span>
   </div>
   <div>
-    <h2>38/38 Pytest Pass &amp; Deterministic PoI Simulator</h2>
-    <p class="subtitle">Full local unit test coverage paired with an interactive GitHub Pages inspector for judges.</p>
+    <h2>41/41 Pytest Pass &amp; Deterministic Local PoI Simulator</h2>
+    <p class="subtitle">Full local adversarial test coverage paired with an interactive static GitHub Pages inspector for judges.</p>
   </div>
   <div class="grid-2" style="margin-top:14px;">
     <div class="card card-emerald">
       <div class="card-title" style="color:#6ee7b7;">Pytest Verification (<code>uv run --with pytest pytest -v</code>)</div>
-      <div class="kpi-val emerald" style="margin:6px 0 10px 0;">16 / 16 PASSED (0.02s)</div>
+      <div class="kpi-val emerald" style="margin:6px 0 10px 0;">41 / 41 PASSED (0.04s)</div>
       <ul class="clean emerald">
-        <li>Validates pre-flight and post-flight redaction across JSON, GitHub, HuggingFace, Slack, OpenAI, and OAuth2 Bearer tokens.</li>
-        <li>Verifies Byzantine miner isolation, quorum threshold failures, and deterministic SHA-256 <code>poi_digest</code> generation.</li>
-        <li>Confirms latency/cost SLA breaches and secret-scrubbed JSONL audit dossier output.</li>
+        <li>Validates pre/post-flight redaction across multi-word JSON keys, numeric secrets, GitHub/HF/<code>xox[a-z]-</code>/OpenAI tokens, and OAuth2 Bearer tails.</li>
+        <li>Verifies Sybil duplicate-ID rejection, tie-split rejection, Byzantine outlier isolation, and tamper-evident SHA-256 <code>poi_digest</code> receipts.</li>
+        <li>Confirms <code>RouterFailoverClient</code> circuit breakers, bounded <code>429</code>/<code>5xx</code> backoff, and <code>NaN</code>/<code>Inf</code> SLA rejection.</li>
       </ul>
     </div>
     <div class="card card-cyan">
       <div class="card-title" style="color:#7dd3fc;">Live Static Web Inspector (<code>web/index.html</code>)</div>
       <ul class="clean">
-        <li><strong>Secret Redaction Tester:</strong> Paste raw prompts/JSON payloads in-browser to inspect real-time scrubbing.</li>
-        <li><strong>PoI Quorum Simulator:</strong> Test N-node agreement, outlier detection, and SHA-256 digest stability.</li>
-        <li><strong>SLA Telemetry &amp; Patch Cards:</strong> Interactive latency/cost threshold checks plus all 3 upstream bugfix cards.</li>
+        <li><strong>Secret Redaction Tester:</strong> Paste raw prompts/JSON payloads in-browser using the same <code>xox[a-z]-</code> pattern as Python.</li>
+        <li><strong>PoI Quorum Simulator (LOCAL FIXTURE):</strong> Hardcoded 4-miner local fixture demonstrating outlier isolation &amp; SHA-256 digests (not a live Cortensor receipt).</li>
+        <li><strong>SLA Telemetry &amp; Patch Cards:</strong> Latency/cost threshold checks plus all 3 local reproducer patch cards (<code>upstream_patches/</code>).</li>
         <li>Deployed on GitHub Pages with zero build step and zero console errors.</li>
       </ul>
     </div>
   </div>
   <div class="footer">
     <span>Live Inspector: https://alphonshhhomenicmtu.github.io/sentinel-minion-cortensor/</span>
-    <span>38/38 Pytest Verified</span>
+    <span>41/41 Pytest Verified</span>
   </div>
 </section>
 
@@ -389,7 +389,7 @@ def build_html() -> str:
   </div>
   <div class="footer">
     <span>DoraHacks Cortensor Hackathon #5 · Sentinel Minion</span>
-    <span>100% Open-Source · 38/38 Tests Passing</span>
+    <span>100% Open-Source · 41/41 Tests Passing</span>
   </div>
 </section>
 
