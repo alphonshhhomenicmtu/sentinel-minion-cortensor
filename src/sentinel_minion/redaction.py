@@ -15,9 +15,22 @@ _TOKEN_PREFIX_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _BEARER_TOKEN_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{10,}")
+# `Authorization: Basic <base64>` / `Digest ...`. Anchored on the header name so prose
+# such as "basic arithmetic" is never touched.
+_AUTH_SCHEME_RE = re.compile(
+    r"(?i)(?P<prefix>(?<![A-Za-z0-9])authorization[\"']?\s*[:=]\s*[\"']?(?:basic|digest)\s+)[^\s\"',;}\]]+"
+)
+# Credential keys, including compound snake/kebab-case names such as db_password,
+# access_token, client_secret, or AWS_SECRET_ACCESS_KEY. A plain `\btoken\b` misses
+# those because `_` is a word character.
+_CREDENTIAL_KEY = (
+    r"(?<![A-Za-z0-9])(?:[A-Za-z0-9]{1,32}[_-]){0,6}"
+    r"(?:api[_-]?key|token|secret|password|passwd)"
+    r"(?:[_-][A-Za-z0-9]{1,32}){0,6}(?![A-Za-z0-9])"
+)
 # Quoted values may contain spaces, so a single no-whitespace regex cannot close the quote.
 _CREDENTIAL_ASSIGN_RE = re.compile(
-    r"(?i)(?P<kq>[\"']?)(?P<key>\b(?:api[_-]?key|token|secret|password)\b)(?P=kq)\s*[:=]\s*"
+    rf"(?i)(?P<kq>[\"']?)(?P<key>{_CREDENTIAL_KEY})(?P=kq)\s*[:=]\s*"
 )
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -52,6 +65,8 @@ def redact_sensitive_text(text: str) -> tuple[str, int]:
     value, count = _TOKEN_PREFIX_RE.subn(_REDACTED, value)
     redacted_total += count
     value, count = _BEARER_TOKEN_RE.subn("Bearer " + _REDACTED, value)
+    redacted_total += count
+    value, count = _AUTH_SCHEME_RE.subn(lambda m: m.group("prefix") + _REDACTED, value)
     redacted_total += count
     value, count = _redact_credential_assignments(value)
     redacted_total += count

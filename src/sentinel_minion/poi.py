@@ -34,7 +34,8 @@ class PoIConsensusResult:
 
 
 def _normalize_output(text: str) -> str:
-    return " ".join((text or "").strip().split())
+    # Non-string outputs from a buggy client are treated as empty (non-voting), never crash.
+    return " ".join(text.strip().split()) if isinstance(text, str) else ""
 
 
 def compute_poi_digest(
@@ -125,7 +126,7 @@ def verify_poi_consensus(
     if len(set(node_ids)) != len(node_ids):
         raise ValueError("duplicate node_id in responses")
 
-    valid = [r for r in responses if r.success and bool(_normalize_output(r.output))]
+    valid = [r for r in responses if r.success is True and bool(_normalize_output(r.output))]
     if len(valid) < min_valid_nodes:
         divergent = tuple(sorted(r.node_id for r in responses))
         digest = compute_poi_digest(
@@ -162,8 +163,10 @@ def verify_poi_consensus(
         else ()
     )
     divergent = tuple(sorted(r.node_id for r in responses if r.node_id not in agreeing))
+    # Take the canonical text from the first agreeing node in sorted id order, so the
+    # result (not only the digest) is identical however the responses were ordered.
     canonical = (
-        next((r.output.strip() for r in valid if normalized_map[r.node_id] == top_norm), None)
+        next(r.output.strip() for r in valid if r.node_id == agreeing[0])
         if reached
         else None
     )

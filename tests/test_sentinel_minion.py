@@ -338,7 +338,7 @@ def test_http_client_retries_transient_429_with_bounded_backoff(monkeypatch):
         def __exit__(self, *args):
             return False
 
-        def read(self) -> bytes:
+        def read(self, amt: int | None = None) -> bytes:
             return json.dumps(
                 {
                     "choices": [{"message": {"content": "recovered"}}],
@@ -406,7 +406,7 @@ def test_http_client_rejects_malformed_json_and_non_finite_cost(monkeypatch, pay
         def __exit__(self, *args):
             return False
 
-        def read(self) -> bytes:
+        def read(self, amt: int | None = None) -> bytes:
             return payload
 
     monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout: _FakeResp())

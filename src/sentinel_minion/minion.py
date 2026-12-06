@@ -49,6 +49,7 @@ class HttpCortensorClient:
         base_backoff_s: float = 0.05,
         max_backoff_s: float = 0.5,
         sleep_fn: Callable[[float], None] = time.sleep,
+        max_response_bytes: int = 1_048_576,
     ) -> None:
         if timeout_s <= 0.0:
             raise ValueError("timeout_s must be > 0")
@@ -56,12 +57,15 @@ class HttpCortensorClient:
             raise ValueError("max_retries must be >= 0")
         if base_backoff_s < 0.0 or max_backoff_s < base_backoff_s:
             raise ValueError("invalid backoff bounds")
+        if max_response_bytes < 1:
+            raise ValueError("max_response_bytes must be >= 1")
         self.node_id = node_id
         self.endpoint_url = endpoint_url.rstrip("/")
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.base_backoff_s = base_backoff_s
         self.max_backoff_s = max_backoff_s
+        self.max_response_bytes = max_response_bytes
         self._sleep = sleep_fn
 
     def _parse_response(self, raw_bytes: bytes, latency_ms: float) -> NodeInference:
@@ -111,7 +115,11 @@ class HttpCortensorClient:
             )
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-                    raw_bytes = resp.read()
+                    # Bounded read: a hostile miner must not be able to exhaust guard memory.
+                    raw_bytes = resp.read(self.max_response_bytes + 1)
+                if len(raw_bytes) > self.max_response_bytes:
+                    last_error = "response_too_large"
+                    break
                 latency_ms = (time.monotonic() - t0) * 1000.0
                 return self._parse_response(raw_bytes, latency_ms)
             except urllib.error.HTTPError as exc:
@@ -259,10 +267,60 @@ def compute_record_digest(record: SessionAuditRecord, *, key: bytes | None = Non
     """Digest over every audit field, so a valid PoI receipt cannot be replayed onto another session."""
     body = asdict(record)
     body.pop("record_digest", None)
-    payload = json.dumps(body, sort_keys=True, default=str).encode("utf-8")
+    # Strict JSON: no str() fallback, whose output for sets or objects is not stable across processes.
+    payload = json.dumps(body, sort_keys=True, allow_nan=False).encode("utf-8")
     if key is not None:
         return hmac.new(key, payload, hashlib.sha256).hexdigest()
     return hashlib.sha256(payload).hexdigest()
+
+
+def _failed(node_id: str, error: str) -> NodeInference:
+    return NodeInference(node_id=node_id, output="", latency_ms=0.0, cost_usd=0.0, success=False, error=error)
+
+
+def _is_telemetry_number(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0.0
+    )
+
+
+def _validate_node_response(node_id: str, resp: Any) -> NodeInference:
+    """Fail closed on anything a well-behaved client would never return.
+
+    A malformed response becomes a failed, non-voting node instead of crashing the
+    whole fan-out (single-node denial of service) or voting with bad telemetry.
+    """
+    if not isinstance(resp, NodeInference):
+        return _failed(node_id, f"malformed_response:type:{type(resp).__name__}")
+    if not isinstance(resp.success, bool):
+        return _failed(node_id, "malformed_response:success_not_bool")
+    output = "" if resp.output is None else resp.output
+    if not isinstance(output, str):
+        return _failed(node_id, "malformed_response:output_not_str")
+    if not _is_telemetry_number(resp.latency_ms) or not _is_telemetry_number(resp.cost_usd):
+        return _failed(node_id, "malformed_response:invalid_telemetry")
+    error = resp.error if resp.error is None or isinstance(resp.error, str) else str(resp.error)
+    return NodeInference(
+        node_id=node_id,
+        output=output,
+        latency_ms=float(resp.latency_ms),
+        cost_usd=float(resp.cost_usd),
+        success=resp.success,
+        error=error,
+    )
+
+
+def _require_json_metadata(metadata: dict[str, Any]) -> None:
+    """Reject metadata that cannot be sealed and exported deterministically, before any node is billed."""
+    if not isinstance(metadata, dict):
+        raise ValueError("metadata must be a JSON object")
+    try:
+        json.dumps(metadata, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"metadata must be JSON-serializable with finite numbers: {exc}") from exc
 
 
 class SentinelMinion:
@@ -299,9 +357,11 @@ class SentinelMinion:
         session_id: str | None = None,
     ) -> SessionAuditRecord:
         """Redact prompt/metadata, fan out to Cortensor nodes, verify PoI, and record SLA."""
+        metadata = {} if metadata is None else metadata
+        _require_json_metadata(metadata)
         clean_prompt, _ = sanitize_untrusted_text(prompt)
         safe_prompt, prompt_redactions = redact_sensitive_text(clean_prompt)
-        safe_meta, meta_redactions = redact_mapping(metadata or {})
+        safe_meta, meta_redactions = redact_mapping(metadata)
 
         raw_responses = [self._query_node(node, safe_prompt, safe_meta) for node in self.nodes]
 
@@ -366,17 +426,8 @@ class SentinelMinion:
             resp = node.infer(prompt, model=self.model, metadata=metadata)
         except Exception as exc:  # noqa: BLE001
             # One faulty client must not abort the whole fan-out.
-            return NodeInference(
-                node_id=node.node_id,
-                output="",
-                latency_ms=0.0,
-                cost_usd=0.0,
-                success=False,
-                error=f"client_exception:{type(exc).__name__}:{exc}",
-            )
-        if resp.node_id != node.node_id:
-            resp = replace(resp, node_id=node.node_id)
-        return resp
+            return _failed(node.node_id, f"client_exception:{type(exc).__name__}:{exc}")
+        return _validate_node_response(node.node_id, resp)
 
     def export_dossier_jsonl(self, path: str | Path) -> Path:
         """Write all session audit records to a JSONL dossier file."""

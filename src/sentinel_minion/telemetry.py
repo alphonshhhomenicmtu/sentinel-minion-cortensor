@@ -42,8 +42,14 @@ def evaluate_sla(responses: list[NodeInference], policy: SLAPolicy) -> SLAReport
     valid_costs: list[float] = []
 
     for r in responses:
-        lat = float(r.latency_ms)
-        cost = float(r.cost_usd)
+        try:
+            if isinstance(r.latency_ms, bool) or isinstance(r.cost_usd, bool):
+                raise TypeError("bool is not telemetry")
+            lat = float(r.latency_ms)
+            cost = float(r.cost_usd)
+        except (TypeError, ValueError):
+            # Unparseable telemetry is a violation, never a crash of the whole report.
+            lat = cost = math.nan
         if not math.isfinite(lat) or lat < 0.0 or not math.isfinite(cost) or cost < 0.0:
             violations.append(f"invalid_telemetry:{r.node_id}")
         else:
@@ -58,7 +64,7 @@ def evaluate_sla(responses: list[NodeInference], policy: SLAPolicy) -> SLAReport
         p95 = 0.0
 
     total_cost = sum(valid_costs)
-    success_ratio = sum(1 for r in responses if r.success) / len(responses)
+    success_ratio = sum(1 for r in responses if r.success is True) / len(responses)
 
     if p95 > policy.max_p95_latency_ms:
         violations.append(f"p95_latency_exceeded:{p95:.2f}>{policy.max_p95_latency_ms:.2f}")

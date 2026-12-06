@@ -1,0 +1,7 @@
+# Synthetic test fixtures in historical commits (sequential-digit placeholders such as
+# ghp_1234567890abcdef... and xoxb-12345678-90123456 used to exercise the redactor).
+# None of them is a real credential. Current files build these strings at runtime.
+ed65f3c9645260df40d5b5e26b57f8083b5fef72:tests/test_sentinel_minion.py:github-pat:49
+ed65f3c9645260df40d5b5e26b57f8083b5fef72:tests/test_sentinel_minion.py:github-pat:162
+69e1e803e0d41d15afd2a258ff229798b5788820:index.html:generic-api-key:239
+70892b1f6a6a82270a5659e4027a65bdd001d0bd:web/index.html:generic-api-key:239
