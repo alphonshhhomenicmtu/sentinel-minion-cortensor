@@ -176,8 +176,18 @@
     </div>
 
     <script>
+      // Mirrors src/sentinel_minion/redaction.py, including compound keys (db_password,
+      // access_token, AWS_SECRET_ACCESS_KEY) and Authorization: Basic/Digest headers.
+      const CREDENTIAL_KEY = "(?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:api[_-]?key|token|secret|password|passwd)(?:[_-][A-Za-z0-9]{1,32}){0,6}";
+      const maskValue = (value) =>
+        value.startsWith('"') ? '"[REDACTED]"' : value.startsWith("'") ? "'[REDACTED]'" : "[REDACTED]";
       const REDACT_PATTERNS = [
         [/(Bearer\s+[A-Za-z0-9._\-+/=]{8,})/gi, "Bearer [REDACTED]"],
+        [/((?:^|[^A-Za-z0-9])authorization["']?\s*[:=]\s*["']?(?:basic|digest)\s+)[^\s"',;}\]]+/gi, "$1[REDACTED]"],
+        [
+          new RegExp(`((?:^|[^A-Za-z0-9])(["']?)${CREDENTIAL_KEY}\\2\\s*[:=]\\s*)("(?:[^"\\\\]|\\\\.)+"|'(?:[^'\\\\]|\\\\.)+'|[^\\s"',;}\\]]+)`, "gi"),
+          (_m, prefix, _q, value) => (value === "[REDACTED]" ? prefix + value : prefix + maskValue(value)),
+        ],
         [/("(?:api_key|apikey|token|secret|password|authorization|github|hf)"\s*:\s*)"([^"]+)"/gi, '$1"[REDACTED]"'],
         [/\b(ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|hf_[A-Za-z0-9]{10,}|xox[a-z]-[A-Za-z0-9-]{8,}|sk-[A-Za-z0-9]{10,})/g, "[REDACTED_TOKEN]"]
       ];
