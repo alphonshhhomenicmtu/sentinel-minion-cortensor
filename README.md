@@ -14,20 +14,21 @@ A lean, zero-dependency Python autonomous guard built on **OpenMinion 0.1** patt
 ## Core Capabilities
 
 1. **Deterministic Secret Redaction Guard (`src/sentinel_minion/redaction.py`)**:
-   - Hardened against JSON-quoted credentials, including multi-word secrets (`{"api_key": "correct horse battery"}`), numeric/scalar sensitive fields (`{"api_key": 12345}`), GitHub/HuggingFace/Slack token prefixes (`ghp_`, `github_pat_`, `hf_`, `xox[a-z]-`), OpenAI-style `sk-` keys, and base64/OAuth2 `Bearer` tokens (`+/=`).
+   - Hardened against JSON-quoted credentials, including multi-word secrets (`{"api_key": "correct horse battery"}`), numeric/scalar sensitive fields (`{"api_key": 12345}`), compound snake/kebab-case keys (`db_password=`, `access_token=`, `client_secret:`, `AWS_SECRET_ACCESS_KEY=`), `Authorization: Basic`/`Digest` headers, GitHub/HuggingFace/Slack token prefixes (`ghp_`, `github_pat_`, `hf_`, `xox[a-z]-`), OpenAI-style `sk-` keys, and base64/OAuth2 `Bearer` tokens (`+/=`).
    - Applied both pre-flight (before prompts and metadata leave the host to Cortensor miners) and post-flight (before writing audit dossiers).
 2. **Multi-Node Proof-of-Inference (PoI) Consensus (`src/sentinel_minion/poi.py`)**:
    - Queries `N` configurable Cortensor inference endpoints (one pluggable `HttpCortensorClient` per OpenAI-compatible `/v1/chat/completions` URL, or any `NodeClient`), normalizes responses, rejects Sybil duplicate `node_id`s, empty/whitespace outputs, and ambiguous consensus ties, flags divergent/Byzantine miners, and produces a tamper-evident SHA-256 `poi_digest` verifiable via `verify_poi_receipt()`.
    - Quorum is measured against every queried node (failed or silent miners count against it), Sybil checks are case/whitespace-insensitive, votes are cast on control-stripped but unredacted outputs so redaction cannot merge two different secrets into a false quorum, and each vote is attributed to the configured client rather than the `node_id` a miner reports.
+   - Fail-closed node handling: a client that returns a non-`NodeInference` object, a non-string output, a non-boolean `success`, or non-finite/negative/non-numeric telemetry becomes a failed, non-voting node. It can neither crash the fan-out nor supply a deciding vote. The canonical output is chosen by sorted node id, so the whole result is identical under any response order.
    - Every `SessionAuditRecord` carries a `record_digest` over the session, prompt, model, metadata, PoI, and SLA fields, so a valid PoI block cannot be replayed onto another session. Pass `receipt_key=` to `SentinelMinion` for an HMAC-SHA256 seal and check it with `record.verify_receipt(key)`.
 3. **Router Failover, Circuit Breaker & Backoff (`src/sentinel_minion/minion.py`)**:
-   - `RouterFailoverClient` wraps ordered Cortensor router endpoints with per-router circuit breakers (`failure_threshold`, `cooldown_s`), while `HttpCortensorClient` enforces strict JSON schema validation, finite non-negative cost checks, and bounded exponential backoff on transient `429`/`502`/`503`/`504` responses.
+   - `RouterFailoverClient` wraps ordered Cortensor router endpoints with per-router circuit breakers (`failure_threshold`, `cooldown_s`), while `HttpCortensorClient` enforces strict JSON schema validation, a bounded response read (`max_response_bytes`, default 1 MiB), finite non-negative cost checks, and bounded exponential backoff on transient `429`/`502`/`503`/`504` responses.
 4. **Latency & Cost SLA Telemetry (`src/sentinel_minion/telemetry.py`)**:
    - Enforces `p95_latency_ms <= max_latency_ms`, `total_cost_usd <= max_cost_usd`, quorum availability, and rejects `NaN`/`Inf`/negative telemetry.
 5. **JSONL Audit Dossier Export (`src/sentinel_minion/minion.py`)**:
    - Emits tamper-evident, secret-scrubbed, control-character/prompt-delimiter-sanitized JSONL audit records for downstream compliance, replay, or OpenMinion handoff.
 6. **Zero-Dependency Static Web Inspector (`web/index.html`)**:
-   - Browser-native secret redaction tester (aligned with Python's `xox[a-z]-` regex), deterministic PoI consensus simulator (**hardcoded 4-miner local fixture, not a live Cortensor router receipt**), SLA telemetry viewer, and 3 upstream patch summary cards.
+   - Browser-native secret redaction tester (mirrors Python's compound-key, `Authorization: Basic`, and `xox[a-z]-` rules), deterministic PoI consensus simulator (**hardcoded 4-miner local fixture, not a live Cortensor router receipt**), SLA telemetry viewer, and 3 upstream patch summary cards.
 
 ---
 
@@ -116,7 +117,7 @@ The `upstream_patches/` directory contains **3 local verified patch diffs and st
 
 ```bash
 uv run --with pytest pytest -v
-# 47 passed in 0.07s
+# 76 passed in 0.1s
 ```
 
 ## License

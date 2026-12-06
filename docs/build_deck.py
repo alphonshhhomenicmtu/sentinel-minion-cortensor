@@ -302,14 +302,14 @@ def build_html() -> str:
   </div>
 </section>
 
-<!-- SLIDE 5: 47/47 PYTEST & LOCAL WEB SIMULATOR -->
+<!-- SLIDE 5: 76/76 PYTEST & LOCAL WEB SIMULATOR -->
 <section class="slide">
   <div class="topbar">
     <span class="tag tag-emerald">05 · Verification &amp; Live Web Inspector</span>
     <span class="slide-num">05 / 06</span>
   </div>
   <div>
-    <h2>47/47 Pytest Pass &amp; Deterministic Local PoI Simulator</h2>
+    <h2>76/76 Pytest Pass &amp; Deterministic Local PoI Simulator</h2>
     <p class="subtitle">Full local adversarial test coverage paired with an interactive static GitHub Pages inspector for judges.</p>
   </div>
   <div class="grid-2" style="margin-top:14px;">
@@ -334,7 +334,7 @@ def build_html() -> str:
   </div>
   <div class="footer">
     <span>Live Inspector: https://alphonshhhomenicmtu.github.io/sentinel-minion-cortensor/</span>
-    <span>47/47 Pytest Verified</span>
+    <span>76/76 Pytest Verified</span>
   </div>
 </section>
 
@@ -389,7 +389,7 @@ def build_html() -> str:
   </div>
   <div class="footer">
     <span>DoraHacks Cortensor Hackathon #5 · Sentinel Minion</span>
-    <span>100% Open-Source · 47/47 Tests Passing</span>
+    <span>100% Open-Source · 76/76 Tests Passing</span>
   </div>
 </section>
 
