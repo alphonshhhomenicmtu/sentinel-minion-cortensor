@@ -7,6 +7,11 @@ set -euo pipefail
 
 REPO_DIR="${1:-/tmp/cortensor_ref/installer}"
 
+if [[ ! -d "$REPO_DIR" || ! -f "$REPO_DIR/install-linux.sh" || ! -f "$REPO_DIR/install-osx-arm.sh" ]]; then
+    echo "Error: installer repository not found at '$REPO_DIR'. Usage: $0 <path-to-cortensor-installer-repo>" >&2
+    exit 2
+fi
+
 echo "[repro_02] Checking $REPO_DIR"
 
 # 1. install-linux.sh must not unconditionally overwrite existing .env
